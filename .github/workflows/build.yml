@@ -1,0 +1,59 @@
+name: Build e5dtreePan
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux-amd64:
+    name: Build Linux amd64 binary
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Go 1.22
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+          cache: true
+
+      - name: 下载依赖并检查
+        run: |
+          go mod download
+          go test ./...
+          go vet ./...
+
+      - name: 编译 Linux amd64 二进制
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w" -o dist/e5dtreePan .
+          chmod +x dist/e5dtreePan
+
+      - name: 生成部署压缩包
+        run: |
+          cp deploy/e5dtreePan.service dist/
+          cp deploy/nginx.conf.example dist/
+          cp README.md dist/
+          tar -C dist -czf e5dtreePan-linux-amd64.tar.gz .
+          sha256sum e5dtreePan-linux-amd64.tar.gz > e5dtreePan-linux-amd64.tar.gz.sha256
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: e5dtreePan-linux-amd64
+          path: |
+            dist/e5dtreePan
+            e5dtreePan-linux-amd64.tar.gz
+            e5dtreePan-linux-amd64.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
