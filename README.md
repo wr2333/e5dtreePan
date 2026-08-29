@@ -15,6 +15,18 @@
 | 反向代理 | nginx（负责 TLS 终结、静态资源转发） |
 | 共存服务 | 服务器上还运行其他服务，本程序须让出资源 |
 
+**本地前端预览**
+
+前端是无构建依赖的静态页面。Windows 开发机上从项目根目录执行：
+
+```powershell
+python -m http.server 4298 --directory E:/vibe/e5dtreePan
+```
+
+然后访问：`http://127.0.0.1:4298/`。根目录的 `index.html` 会自动跳转到前端页面 `web/index.html`。
+
+> 也可以直接将静态根目录指定为 `web` 文件夹：`python -m http.server 4298 --directory E:/vibe/e5dtreePan/web`。
+
 **资源预算（硬性目标）**
 
 | 指标 | 目标值 |
@@ -64,7 +76,7 @@
 ## 4. 系统架构
 
 ```
-┌─────────────┐      HTTPS        ┌──────────┐   HTTP(127.0.0.1:port)   ┌─────────────────┐
+┌─────────────┐      HTTPS        ┌──────────┐   HTTP(127.0.0.1:8080)   ┌─────────────────┐
 │  浏览器      │ ─────────────────▶│  nginx   │ ────────────────────────▶│  本程序 (Go)     │
 │ 手机 / 电脑  │ ◀─────────────────│  (TLS)   │ ◀────────────────────────│  :8080          │
 └─────────────┘                   └──────────┘                          └────────┬────────┘
@@ -334,7 +346,8 @@ CREATE TABLE uploads (
 ## 9. 目录结构
 
 ```
-fileStorage/
+e5dtreePan/
+├── index.html               # 本地预览入口，跳转到 web/index.html
 ├── go.mod
 ├── go.sum
 ├── main.go                 # 入口：配置加载、初始化、启动 HTTP
@@ -355,7 +368,7 @@ fileStorage/
 │   ├── files/
 │   └── tmp/
 ├── deploy/
-│   ├── fileStorage.service # systemd 单元
+│   ├── e5dtreePan.service # systemd 单元
 │   └── nginx.conf.example  # nginx 反代示例
 └── README.md
 ```
@@ -370,21 +383,21 @@ fileStorage/
 
 ```bash
 # 交叉编译（在开发机）
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o fileStorage .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o e5dtreePan .
 ```
 
-### 10.2 systemd 单元（deploy/fileStorage.service）
+### 10.2 systemd 单元（deploy/e5dtreePan.service）
 
 ```ini
 [Unit]
-Description=File Storage Service
+Description=e5dtreePan Service
 After=network.target
 
 [Service]
 Type=simple
-User=fileStorage
-WorkingDirectory=/opt/fileStorage
-ExecStart=/opt/fileStorage/fileStorage
+User=e5dtreePan
+WorkingDirectory=/opt/e5dtreePan
+ExecStart=/opt/e5dtreePan/e5dtreePan
 Restart=on-failure
 RestartSec=3
 # 资源限制
@@ -392,7 +405,7 @@ MemoryMax=64M
 CPUQuota=50%
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/opt/fileStorage/data
+ReadWritePaths=/opt/e5dtreePan/data
 
 [Install]
 WantedBy=multi-user.target
@@ -429,12 +442,12 @@ server {
 ### 10.4 初始化
 
 ```bash
-sudo useradd -r -s /usr/sbin/nologin fileStorage
-sudo mkdir -p /opt/fileStorage/data
-sudo cp fileStorage /opt/fileStorage/
-sudo chown -R fileStorage:fileStorage /opt/fileStorage
-sudo cp deploy/fileStorage.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now fileStorage
+sudo useradd -r -s /usr/sbin/nologin e5dtreePan
+sudo mkdir -p /opt/e5dtreePan/data
+sudo cp e5dtreePan /opt/e5dtreePan/
+sudo chown -R e5dtreePan:e5dtreePan /opt/e5dtreePan
+sudo cp deploy/e5dtreePan.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now e5dtreePan
 ```
 
 ---
