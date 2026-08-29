@@ -1,0 +1,29 @@
+/* 页面布局调整：无公共大标题；剪切板上下结构；文件工具并入资料档案面板 */
+.workshop { padding-top: 43px; }
+.clipboard-grid { grid-template-columns: 1fr; gap: 25px; }
+.instrument-stack { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 25px; }
+.quote-plate { margin-top: 0; }
+.archive-head { align-items: center; gap: 25px; }
+.archive-heading { flex: 1; }
+.archive-heading .eyebrow { margin: 0 0 8px; }
+.archive-heading h2 { margin: 0; color: var(--ink); font: 600 26px Cinzel, serif; letter-spacing: 2px; }
+.archive-heading .muted { margin: 8px 0 0; }
+.archive-tools { display: flex; align-items: center; gap: 22px; }
+.archive-tools .storage-meter { margin: 0; width: 190px; }
+
+@media (max-width: 850px) {
+  .archive-head { align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+  .archive-tools { flex: 1; justify-content: flex-end; min-width: 400px; }
+  .archive-tools .storage-meter { flex: 1; min-width: 180px; }
+}
+@media (max-width: 560px) {
+  .workshop { width: calc(100% - 24px); padding-top: 28px; padding-bottom: 20px; }
+  .panel-grid { gap: 15px; }
+  .control-panel, .gauge-panel, .quote-plate, .settings-panel { padding: 18px; }
+  .instrument-stack { display: block; }
+  .quote-plate { margin-top: 15px; }
+  .archive-head { display: block; padding: 18px; }
+  .archive-tools { display: block; min-width: 0; margin-top: 18px; }
+  .archive-tools .storage-meter { width: 100%; margin: 0 0 15px; }
+  .archive-tools .upload-button { width: 100%; margin: 0; }
+}

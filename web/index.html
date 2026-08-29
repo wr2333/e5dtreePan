@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#24150f">
+  <title>e5dtreePan · 文件暂存</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="layout-overrides.css">
+  <link rel="stylesheet" href="mobile-overrides.css">
+  <link rel="stylesheet" href="final-overrides.css">
+</head>
+<body>
+  <div class="ambient ambient-left" aria-hidden="true"></div>
+  <div class="ambient ambient-right" aria-hidden="true"></div>
+
+  <section id="login-view" class="login-shell">
+    <div class="login-machine" aria-hidden="true">
+      <span class="pipe pipe-one"></span><span class="pipe pipe-two"></span><span class="pipe pipe-three"></span>
+      <span class="gear gear-large"></span><span class="gear gear-small"></span>
+      <span class="steam steam-login-one"></span><span class="steam steam-login-two"></span>
+    </div>
+    <div class="login-panel metal-frame">
+      <div class="brand-mark"><span class="brand-gear">E</span><span>e5dtreePan</span></div>
+      <p class="eyebrow">PRIVATE ARCHIVE No. 07</p>
+      <h1>进入工坊</h1>
+      <p class="login-copy">接入你的私人资料库，继续管理云剪切板与暂存文件。</p>
+      <form id="login-form" class="form-stack">
+        <label>工坊身份<input id="login-username" name="username" autocomplete="username" value="admin" required></label>
+        <label>访问密钥<input id="login-password" name="password" type="password" autocomplete="current-password" value="admin" required></label>
+        <p id="login-error" class="form-error" role="alert"></p>
+        <button class="button button-primary button-wide" type="submit"><span class="icon" data-icon="unlock"></span>启动连接</button>
+      </form>
+      <div class="login-footer"><span class="status-light"></span>本地安全通道 · 7 日会话</div>
+    </div>
+  </section>
+
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <a class="brand" href="#clipboard" aria-label="返回云剪切板">
+        <span class="brand-gear">E</span>
+        <span class="brand-name">e5dtreePan</span>
+      </a>
+      <nav class="main-nav" aria-label="主导航">
+        <button class="nav-tab active" data-tab="clipboard"><span class="icon" data-icon="clipboard"></span><span>云剪切板</span></button>
+        <button class="nav-tab" data-tab="files"><span class="icon" data-icon="folder"></span><span>文件暂存</span></button>
+        <button class="nav-tab" data-tab="user"><span class="icon" data-icon="user"></span><span>用户管理</span></button>
+      </nav>
+      <div class="user-menu"><span class="status-light"></span><span id="current-user">admin</span><button id="logout-button" class="icon-button" title="退出登录" aria-label="退出登录"><span class="icon" data-icon="logout"></span></button></div>
+    </header>
+
+    <main class="workshop">
+      <section id="clipboard-panel" class="tab-panel active" data-panel="clipboard">
+        <div class="panel-grid clipboard-grid">
+          <article class="control-panel panel-surface">
+            <div class="panel-title"><span><span class="icon title-icon" data-icon="scroll"></span>当前记录</span><span class="brass-tag">MEMO / 01</span></div>
+            <div class="clipboard-toolbar">
+              <button id="save-clipboard" class="button button-primary"><span class="icon" data-icon="save"></span><span>保存</span></button>
+              <button id="copy-clipboard" class="button button-secondary"><span class="icon" data-icon="copy"></span><span>复制全部</span></button>
+              <button id="clear-clipboard" class="button button-quiet" title="清空内容"><span class="icon" data-icon="trash"></span><span>清空</span></button>
+              <span id="clipboard-status" class="action-status"></span>
+            </div>
+            <textarea id="clipboard-text" spellcheck="false" placeholder="在这里记录需要随身携带的文字……"></textarea>
+            <div class="panel-foot"><span><span class="icon tiny-icon" data-icon="lock"></span>仅限本人访问</span><span id="char-count">0 / 1,000,000</span></div>
+          </article>
+          <aside class="instrument-stack">
+            <div class="quote-plate"><span class="quote-mark">“</span><p>精确，是一切可靠<br>机械的灵魂。</p><small>— 工坊守则 · 1887</small></div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="files-panel" class="tab-panel" data-panel="files">
+        <div class="file-table-wrap panel-surface"><div class="table-head archive-head"><div class="archive-heading"><p class="eyebrow">STORAGE CHAMBER / B-02</p><h2>资料档案 <em id="file-total">8 件</em></h2><p class="muted">所有资料均以原始格式保存，不在工坊内预览或修改。</p></div><div class="archive-tools"><div class="storage-meter"><div class="storage-top"><span>可用空间</span><strong id="storage-free">38.4 GB</strong></div><div class="meter"><span style="width: 34%"></span></div><small>已使用 19.6 GB / 58.0 GB</small></div><label class="button button-primary upload-button"><span class="icon" data-icon="upload"></span>装载文件<input id="file-input" type="file" hidden></label></div><span class="table-note"><span class="status-light"></span>磁盘监控中</span></div><div class="file-table" role="table" aria-label="文件列表"><div class="file-row file-header" role="row"><span>档案名称</span><span>大小</span><span>入库时间</span><span>状态</span><span>操作</span></div><div id="file-list"></div></div><div class="pagination"><button id="previous-page" class="icon-button" title="上一页" aria-label="上一页"><span class="icon" data-icon="chevron-left"></span></button><span id="page-label">第 1 / 1 页</span><button id="next-page" class="icon-button" title="下一页" aria-label="下一页"><span class="icon" data-icon="chevron-right"></span></button></div></div>
+      </section>
+
+      <section id="user-panel" class="tab-panel" data-panel="user">
+        <div class="settings-grid"><article class="panel-surface settings-panel"><div class="panel-title"><span><span class="icon title-icon" data-icon="user"></span>身份铭牌</span><span class="brass-tag">SOLE OWNER</span></div><div class="identity-badge"><div class="avatar">A</div><div><strong id="identity-name">admin</strong><span>私人工坊管理员</span></div></div><form id="username-form" class="form-stack"><label>新的工坊名称<input id="new-username" maxlength="32" value="admin" required></label><button class="button button-primary" type="submit"><span class="icon" data-icon="save"></span>更新名称</button></form></article><article class="panel-surface settings-panel"><div class="panel-title"><span><span class="icon title-icon" data-icon="key"></span>访问密钥</span><span class="brass-tag">ENCRYPTED</span></div><form id="password-form" class="form-stack"><label>当前密钥<input id="old-password" type="password" autocomplete="current-password" required></label><label>新密钥<input id="new-password" type="password" minlength="6" autocomplete="new-password" required></label><label>确认新密钥<input id="confirm-password" type="password" minlength="6" autocomplete="new-password" required></label><p id="password-error" class="form-error" role="alert"></p><button class="button button-primary" type="submit"><span class="icon" data-icon="shield"></span>更换密钥</button></form></article></div>
+      </section>
+    </main>
+    <footer class="statusbar"><span><span class="icon tiny-icon" data-icon="activity"></span>e5dtreePan ENGINE / READY</span><span>本地资料库 · 最后同步 <span id="last-sync">刚刚</span></span></footer>
+  </div>
+
+  <dialog id="file-details" class="file-details-dialog">
+    <div class="dialog-title"><span>档案详情</span><button id="close-details" class="icon-button" title="关闭" aria-label="关闭">×</button></div>
+    <dl><dt>档案名称</dt><dd id="detail-name"></dd><dt>文件大小</dt><dd id="detail-size"></dd><dt>入库时间</dt><dd id="detail-time"></dd><dt>当前状态</dt><dd id="detail-state">已归档</dd></dl>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>

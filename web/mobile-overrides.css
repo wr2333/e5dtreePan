@@ -1,0 +1,32 @@
+/* 移动端布局：文件表格不横向滚动，顶栏固定为单行 */
+.file-details-dialog { width: min(420px, calc(100% - 32px)); padding: 0; border: 1px solid var(--brass); color: var(--ink); background: linear-gradient(145deg, #50301e, #2b1911); box-shadow: 0 18px 60px rgba(0,0,0,.7); }
+.file-details-dialog::backdrop { background: rgba(10, 5, 3, .72); }
+.dialog-title { display:flex; justify-content:space-between; align-items:center; padding:15px 18px; border-bottom:1px solid rgba(205,148,86,.3); color:var(--brass-light); font:600 14px Cinzel,serif; }
+.dialog-title .icon-button { width:28px; height:28px; color:var(--muted); font-size:18px; line-height:1; }
+.file-details-dialog dl { display:grid; grid-template-columns:90px 1fr; gap:0; margin:0; padding:10px 18px 18px; font:11px 'Roboto Mono',monospace; }
+.file-details-dialog dt,.file-details-dialog dd { padding:10px 0; border-bottom:1px solid rgba(205,148,86,.12); }
+.file-details-dialog dt { color:var(--dim); }.file-details-dialog dd { margin:0; color:var(--ink); overflow-wrap:anywhere; }
+
+@media (max-width: 560px) {
+  .topbar { flex-wrap:nowrap; gap:5px; padding:10px 8px; min-height:58px; }
+  .brand { flex:0 0 auto; gap:4px; }
+  .brand-gear { width:26px; height:26px; border-width:2px; font-size:11px; }
+  .brand-name { display:block; font:600 11px Cinzel,serif; letter-spacing:0; }
+  .main-nav { order:initial; flex:1 1 auto; min-width:0; width:auto; margin:0; gap:1px; justify-content:stretch; }
+  .nav-tab { flex:1 1 0; min-width:0; justify-content:center; gap:3px; padding:8px 2px; font-size:9px; white-space:nowrap; }
+  .nav-tab .icon { width:13px; height:13px; }
+  .nav-tab.active:after { bottom:0; left:2px; right:2px; }
+  .user-menu { position:static; flex:0 0 auto; gap:2px; margin:0; font-size:9px; }
+  .user-menu .status-light { width:5px; height:5px; margin-right:1px; }
+  .user-menu .icon-button { width:27px; height:27px; }
+  .file-table-wrap { overflow:visible; }
+  .file-table { min-width:0; width:100%; }
+  .file-row { grid-template-columns:minmax(0,1fr) auto; gap:8px; padding:13px 14px; }
+  .file-header span:nth-child(2),.file-header span:nth-child(3),.file-header span:nth-child(4),
+  .file-row > .file-size,.file-row > .file-time,.file-row > .file-state { display:none; }
+  .file-header { font-size:9px; }
+  .file-header span:first-child::after { content:''; }
+  .file-actions { justify-content:flex-end; gap:4px; }
+  .file-actions button { min-width:28px; padding:6px 7px; }
+  .archive-head { display:block; padding:18px; }
+}
