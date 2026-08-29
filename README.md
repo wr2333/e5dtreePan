@@ -76,9 +76,9 @@ python -m http.server 4298 --directory E:/vibe/e5dtreePan
 ## 4. 系统架构
 
 ```
-┌─────────────┐      HTTPS        ┌──────────┐   HTTP(127.0.0.1:8080)   ┌─────────────────┐
+┌─────────────┐      HTTPS        ┌──────────┐   HTTP(127.0.0.1:4298)   ┌─────────────────┐
 │  浏览器      │ ─────────────────▶│  nginx   │ ────────────────────────▶│  本程序 (Go)     │
-│ 手机 / 电脑  │ ◀─────────────────│  (TLS)   │ ◀────────────────────────│  :8080          │
+│ 手机 / 电脑  │ ◀─────────────────│  (TLS)   │ ◀────────────────────────│  :4298          │
 └─────────────┘                   └──────────┘                          └────────┬────────┘
                                                                                  │
                                                               ┌──────────────────┼──────────────────┐
@@ -170,7 +170,7 @@ python -m http.server 4298 --directory E:/vibe/e5dtreePan
   - `total`：文件总数；
   - `page` / `page_size` / `total_pages`；
   - `items`：文件元信息数组（不含二进制内容）。
-- **可用空间**：`GET /api/files/quota`（或并入列表接口）返回 VPS 所在磁盘的剩余可用空间（`unix.Statfs` 计算 `Bavail * Bsize`，即非 root 用户可用空间）。前端在文件页签顶部展示「可用空间：X GB」。
+- **可用空间**：文件列表接口 `GET /api/files?page=N` 同时返回 `free_bytes`，表示 VPS 所在磁盘的剩余可用空间（Linux 使用 `statfs` 计算 `Bavail * Bsize`，即非 root 用户可用空间）。前端在文件页签顶部展示「可用空间」。
 - 删除：`DELETE /api/files/{id}`，**物理删除磁盘文件 + 删除元数据记录**（完全删除，无软删除/回收站）。
 
 ### 5.4 用户管理
@@ -349,31 +349,30 @@ CREATE TABLE uploads (
 e5dtreePan/
 ├── index.html               # 本地预览入口，跳转到 web/index.html
 ├── go.mod
-├── go.sum
-├── main.go                 # 入口：配置加载、初始化、启动 HTTP
-├── internal/
-│   ├── config/             # 配置读取（端口、路径、限制）
-│   ├── store/              # SQLite 初始化与数据访问
-│   ├── auth/               # 密码哈希、会话、鉴权中间件
-│   ├── clipboard/          # 剪贴板处理器
-│   ├── files/              # 文件上传/下载/列表/删除
-│   ├── user/               # 用户管理
-│   └── httpapi/            # 路由、JSON 工具、错误处理
+├── go.sum                  # 由 `go mod tidy` 生成
+├── main.go                 # 入口、HTTP 路由、认证与业务接口
+├── diskfree_linux.go       # Linux 磁盘可用空间统计
+├── diskfree_other.go       # 非 Linux 开发环境兼容实现
 ├── web/                    # 前端静态资源（内嵌到二进制）
 │   ├── index.html
 │   ├── style.css
+│   ├── layout-overrides.css
+│   ├── mobile-overrides.css
+│   ├── final-overrides.css
 │   └── app.js
 ├── data/                   # 运行时数据（gitignore）
 │   ├── app.db
 │   ├── files/
 │   └── tmp/
 ├── deploy/
-│   ├── e5dtreePan.service # systemd 单元
+│   ├── e5dtreePan.service  # systemd 单元
 │   └── nginx.conf.example  # nginx 反代示例
 └── README.md
 ```
 
-> 前端静态资源使用 Go `embed` 内嵌进二进制，部署只需一个文件 + 数据目录。
+> 前端静态资源使用 Go `embed` 内嵌进二进制，部署只需一个文件 + 数据目录。后端默认监听 `127.0.0.1:4298`，通过环境变量 `E5DTREEPAN_ADDR` 和 `E5DTREEPAN_DATA_DIR` 可调整监听地址与数据目录。正式运行 Go 服务时不再启动 Python 静态服务器。
+
+后端接口已实现并由同一个 Go 进程提供：认证会话、剪贴板、文件分页与磁盘空间、4 MB 分片断点上传、Range 下载、物理删除和单用户管理。开发机需要安装 Go 1.22 或更高版本后再执行构建命令。
 
 ---
 
@@ -382,6 +381,8 @@ e5dtreePan/
 ### 10.1 构建
 
 ```bash
+# 首次构建先下载并锁定依赖
+go mod tidy
 # 交叉编译（在开发机）
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o e5dtreePan .
 ```
@@ -395,7 +396,7 @@ After=network.target
 
 [Service]
 Type=simple
-User=e5dtreePan
+User=e5dtreepan
 WorkingDirectory=/opt/e5dtreePan
 ExecStart=/opt/e5dtreePan/e5dtreePan
 Restart=on-failure
@@ -428,7 +429,7 @@ server {
     proxy_send_timeout   300s;
 
     location / {
-        proxy_pass http://127.0.0.1:8080;
+        proxy_pass http://127.0.0.1:4298;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -442,10 +443,10 @@ server {
 ### 10.4 初始化
 
 ```bash
-sudo useradd -r -s /usr/sbin/nologin e5dtreePan
+sudo useradd -r -s /usr/sbin/nologin e5dtreepan
 sudo mkdir -p /opt/e5dtreePan/data
 sudo cp e5dtreePan /opt/e5dtreePan/
-sudo chown -R e5dtreePan:e5dtreePan /opt/e5dtreePan
+sudo chown -R e5dtreepan:e5dtreepan /opt/e5dtreePan
 sudo cp deploy/e5dtreePan.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now e5dtreePan
 ```
@@ -456,7 +457,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now e5dtreePan
 
 - **TLS**：由 nginx 终结，程序仅监听 `127.0.0.1`，不对外直接暴露。
 - **密码**：bcrypt 哈希存储，禁止明文；改密码后会话全部失效。
-- **会话**：随机 32 字节 Token + 哈希存储；Cookie `HttpOnly`/`Secure`/`SameSite=Lax`；7 天绝对过期。
+- **会话**：随机 32 字节 Token + 哈希存储；Cookie `HttpOnly`/`Secure`/`SameSite=Lax`；7 天绝对过期。直接 HTTP 开发环境下 `Secure` 自动关闭，经过 nginx HTTPS 反代时自动启用。
 - **CSRF**：`SameSite=Lax` + 所有写操作校验 `Origin`/`Referer` 头（可选增加自定义头校验）。
 - **路径穿越**：文件名仅作元数据展示，磁盘存储名一律用服务端生成的随机 `uuid`；所有路径拼接前做白名单校验。
 - **请求体限制**：`http.MaxBytesReader` 限制分片与剪贴板请求大小。
@@ -470,7 +471,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now e5dtreePan
 
 - 单进程 + `net/http` 事件驱动，无后台常驻 goroutine 轮询。
 - 上传/下载全链路流式（`io.Copy`），峰值内存 ≈ 一个分片大小，与文件大小无关。
-- 可用空间用 `unix.Statfs` 即时计算，无定时任务。
+- Linux 下可用空间通过 `statfs` 即时计算，无定时任务；其他系统返回未知值，仅用于本地开发。
 - SQLite 设置 `busy_timeout` + 单写连接串行化，避免锁竞争；单用户场景无并发压力。
 - 静态资源 `embed` 内嵌 + `Cache-Control` 缓存，减少重复传输。
 - 大文件列表分页查询（`LIMIT 20 OFFSET n`），避免一次加载全部。
@@ -508,7 +509,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now e5dtreePan
 
 | 键 | 默认值 | 说明 |
 |----|--------|------|
-| `listen_addr` | `127.0.0.1:8080` | 监听地址 |
+| `listen_addr` | `127.0.0.1:4298` | 监听地址 |
 | `data_dir` | `./data` | 数据目录（db/files/tmp） |
 | `max_upload_size` | `2147483648` | 单文件大小上限（2 GB） |
 | `chunk_size` | `4194304` | 分片大小（4 MB） |
@@ -516,4 +517,4 @@ sudo systemctl daemon-reload && sudo systemctl enable --now e5dtreePan
 | `page_size` | `20` | 文件列表每页条数 |
 | `clipboard_max` | `1048576` | 剪贴板内容上限（1 MB） |
 
-配置通过环境变量或 `config.json` 读取，默认值即符合上述需求。
+当前实现通过环境变量读取运行配置：`E5DTREEPAN_ADDR`、`E5DTREEPAN_DATA_DIR`。上传上限、分片大小、会话时长和分页大小使用代码内的默认值，默认值即符合上述需求。

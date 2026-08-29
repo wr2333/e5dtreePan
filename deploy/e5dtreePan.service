@@ -1,0 +1,21 @@
+[Unit]
+Description=e5dtreePan file staging service
+After=network.target
+
+[Service]
+Type=simple
+User=e5dtreepan
+WorkingDirectory=/opt/e5dtreePan
+ExecStart=/opt/e5dtreePan/e5dtreePan
+Environment=E5DTREEPAN_ADDR=127.0.0.1:4298
+Environment=E5DTREEPAN_DATA_DIR=/opt/e5dtreePan/data
+Restart=on-failure
+RestartSec=3
+MemoryMax=64M
+CPUQuota=50%
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/e5dtreePan/data
+
+[Install]
+WantedBy=multi-user.target
