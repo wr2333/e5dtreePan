@@ -80,13 +80,49 @@ $('#file-details').addEventListener('click', (event) => { if (event.target === $
 $('#file-input').addEventListener('change', async (event) => {
   const files = [...event.target.files]; event.target.value = ''; if (!files.length) return;
   if (!state.backend) { files.forEach((file) => state.files.unshift({ name: file.name, size: file.size, time: '刚刚', id: Date.now() })); state.total = state.files.length; state.totalPages = Math.max(1, Math.ceil(state.total / state.pageSize)); localStorage.setItem('e5dtreepan-files', JSON.stringify(state.files)); renderFiles(); toast('文件已装载（模板模式）'); return; }
-  for (const file of files) { try { await uploadFile(file); } catch (error) { toast(`${file.name}：${error.message}`); break; } } await loadFiles();
+  for (const file of files) { try { await uploadFile(file); } catch (error) { if (error.cancelled) toast(`已取消装载：${file.name}`); else toast(`${file.name}：${error.message}`); } }
+  await loadFiles();
 });
+const uploadKey = (file) => `e5dtreepan-upload-${file.name}-${file.size}-${file.lastModified}`;
+function createUploadItem(file) {
+  const el = document.createElement('div'); el.className = 'upload-item';
+  el.innerHTML = `<div class="upload-head"><span class="upload-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><button type="button" class="icon-button" data-pause title="暂停">⏸</button><button type="button" class="icon-button" data-cancel title="取消">✕</button></div><div class="upload-bar"><span></span></div><div class="upload-info"><span data-status>等待中…</span><span data-percent>0%</span></div>`;
+  $('#upload-manager').appendChild(el);
+  const bar = el.querySelector('.upload-bar span'); const status = el.querySelector('[data-status]'); const percent = el.querySelector('[data-percent]'); const pauseBtn = el.querySelector('[data-pause]');
+  const item = { el, paused: false, cancelled: false, uploadId: null, resume: null,
+    update(done, total) { const pct = total ? Math.round(done / total * 100) : 0; bar.style.width = `${pct}%`; percent.textContent = `${pct}%`; status.textContent = `装载中 ${done} / ${total} 分块`; },
+    setPaused() { el.classList.add('is-paused'); status.textContent = '已暂停'; pauseBtn.textContent = '▶'; pauseBtn.title = '继续'; },
+    setResumed() { el.classList.remove('is-paused'); pauseBtn.textContent = '⏸'; pauseBtn.title = '暂停'; },
+    fail(message) { el.classList.add('is-error'); status.textContent = message; percent.textContent = ''; pauseBtn.remove(); el.querySelector('[data-cancel]').textContent = '✕'; },
+    finish() { bar.style.width = '100%'; percent.textContent = '100%'; status.textContent = '装载完成'; pauseBtn.remove(); el.querySelector('[data-cancel]').remove(); setTimeout(() => { el.remove(); }, 4000); },
+    dismiss() { el.remove(); } };
+  pauseBtn.addEventListener('click', () => { if (item.paused) { item.paused = false; item.setResumed(); if (item.resume) { const go = item.resume; item.resume = null; go(); } } else { item.paused = true; item.setPaused(); } });
+  el.querySelector('[data-cancel]').addEventListener('click', () => { item.cancelled = true; item.paused = false; if (item.resume) { const go = item.resume; item.resume = null; go(); } item.dismiss(); if (item.uploadId) request(`/files/upload/${encodeURIComponent(item.uploadId)}`, { method: 'DELETE' }).catch(() => {}); localStorage.removeItem(uploadKey(file)); });
+  return item;
+}
 async function uploadFile(file) {
-  const key = `e5dtreepan-upload-${file.name}-${file.size}-${file.lastModified}`; const saved = localStorage.getItem(key);
-  const init = await request('/files/upload/init', jsonOptions('POST', { name: file.name, size: file.size, chunk_size: 4 * 1024 * 1024, upload_id: saved || undefined })); localStorage.setItem(key, init.upload_id);
-  const done = new Set(init.uploaded_chunks || []); const total = init.total_chunks; for (let index = 0; index < total; index++) { if (done.has(index)) continue; const start = index * init.chunk_size; const chunk = file.slice(start, Math.min(file.size, start + init.chunk_size)); setStatus(`正在装载 ${file.name}：${index + 1} / ${total}`); await request(`/files/upload/chunk?upload_id=${encodeURIComponent(init.upload_id)}&chunk_index=${index}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: chunk }); }
-  await request('/files/upload/complete', { ...jsonOptions('POST', { upload_id: init.upload_id }), headers: { 'Content-Type': 'application/json', 'X-File-Mime': file.type || 'application/octet-stream' } }); localStorage.removeItem(key); setStatus('装载完成'); toast(`已装载：${file.name}`);
+  const item = createUploadItem(file); const key = uploadKey(file); const saved = localStorage.getItem(key);
+  try {
+    const init = await request('/files/upload/init', jsonOptions('POST', { name: file.name, size: file.size, chunk_size: 4 * 1024 * 1024, upload_id: saved || undefined }));
+    if (item.cancelled) return;
+    item.uploadId = init.upload_id; localStorage.setItem(key, init.upload_id);
+    const done = new Set(init.uploaded_chunks || []); const total = init.total_chunks; item.update(done.size, total);
+    for (let index = 0; index < total; index++) {
+      if (item.cancelled) return;
+      if (item.paused) await new Promise((resolve) => { item.resume = resolve; });
+      if (item.cancelled) return;
+      if (done.has(index)) { item.update(index + 1, total); continue; }
+      const start = index * init.chunk_size; const chunk = file.slice(start, Math.min(file.size, start + init.chunk_size));
+      await request(`/files/upload/chunk?upload_id=${encodeURIComponent(init.upload_id)}&chunk_index=${index}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: chunk });
+      item.update(index + 1, total);
+    }
+    if (item.cancelled) return;
+    await request('/files/upload/complete', { ...jsonOptions('POST', { upload_id: init.upload_id }), headers: { 'Content-Type': 'application/json', 'X-File-Mime': file.type || 'application/octet-stream' } });
+    localStorage.removeItem(key); item.finish(); toast(`已装载：${file.name}`);
+  } catch (error) {
+    if (item.cancelled) { const cancelled = new Error('已取消'); cancelled.cancelled = true; throw cancelled; }
+    item.fail(error.message || '装载失败'); throw error;
+  }
 }
 $('#username-form').addEventListener('submit', async (event) => { event.preventDefault(); const name = $('#new-username').value.trim(); if (name.length < 3) return toast('工坊名称至少需要 3 个字符'); try { if (state.backend) { const data = await request('/user', jsonOptions('PUT', { username: name })); state.user = data.username; } else { state.user = name; localStorage.setItem('e5dtreepan-user', name); } $('#current-user').textContent = state.user; $('#identity-name').textContent = state.user; toast('工坊名称已更新'); } catch (error) { toast(error.message); } });
 $('#password-form').addEventListener('submit', async (event) => { event.preventDefault(); const oldPassword = $('#old-password').value; const next = $('#new-password').value; if (!state.backend && oldPassword !== state.password) return $('#password-error').textContent = '当前访问密钥不正确。'; if (next.length < 6) return $('#password-error').textContent = '新访问密钥至少需要 6 个字符。'; if (next !== $('#confirm-password').value) return $('#password-error').textContent = '两次输入的新密钥不一致。'; try { if (state.backend) await request('/user/password', jsonOptions('PUT', { old_password: oldPassword, new_password: next })); else state.password = next; $('#password-error').textContent = ''; event.target.reset(); if (state.backend) showLogin(); toast('访问密钥已更换，请重新登录'); } catch (error) { $('#password-error').textContent = error.message; } });
