@@ -63,9 +63,9 @@ $('#login-form').addEventListener('submit', async (event) => {
 $('#logout-button').addEventListener('click', async () => { if (state.backend) { try { await request('/logout', { method: 'POST' }); } catch (_) {} state.backend = false; showLogin(); toast('连接已安全关闭'); return; } state.user = ''; localStorage.removeItem('e5dtreepan-user'); showLogin(); toast('连接已安全关闭'); });
 $$('.nav-tab').forEach((button) => button.addEventListener('click', () => activateTab(button.dataset.tab)));
 $('#clipboard-text').addEventListener('input', updateCharCount);
-$('#save-clipboard').addEventListener('click', async () => { const content = $('#clipboard-text').value; if (state.backend) { try { await request('/clipboard', jsonOptions('PUT', { content })); state.clipboard = content; setStatus('记录已保存'); toast('云剪切板已同步'); } catch (error) { toast(error.message); } } else { state.clipboard = content; localStorage.setItem('e5dtreepan-clipboard', content); setStatus('记录已保存'); toast('云剪切板已同步'); } });
-$('#copy-clipboard').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#clipboard-text').value); setStatus('已复制到系统剪贴板'); toast('全部内容已复制'); } catch (_) { $('#clipboard-text').select(); document.execCommand('copy'); setStatus('已复制，请检查剪贴板'); } });
-$('#clear-clipboard').addEventListener('click', async () => { if (!confirm('确定清空当前云剪切板内容吗？')) return; try { if (state.backend) await request('/clipboard', { method: 'DELETE' }); state.clipboard = ''; $('#clipboard-text').value = ''; updateCharCount(); if (!state.backend) localStorage.setItem('e5dtreepan-clipboard', ''); setStatus('已清空'); toast('记录已清空'); } catch (error) { toast(error.message); } });
+$('#save-clipboard').addEventListener('click', async () => { const content = $('#clipboard-text').value; if (state.backend) { try { await request('/clipboard', jsonOptions('PUT', { content })); state.clipboard = content; setStatus('记录已保存'); } catch (error) { toast(error.message); } } else { state.clipboard = content; localStorage.setItem('e5dtreepan-clipboard', content); setStatus('记录已保存'); } });
+$('#copy-clipboard').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#clipboard-text').value); setStatus('已复制到系统剪贴板'); } catch (_) { $('#clipboard-text').select(); document.execCommand('copy'); setStatus('已复制，请检查剪贴板'); } });
+$('#clear-clipboard').addEventListener('click', async () => { if (!confirm('确定清空当前云剪切板内容吗？')) return; try { if (state.backend) await request('/clipboard', { method: 'DELETE' }); state.clipboard = ''; $('#clipboard-text').value = ''; updateCharCount(); if (!state.backend) localStorage.setItem('e5dtreepan-clipboard', ''); setStatus('已清空'); } catch (error) { toast(error.message); } });
 $('#previous-page').addEventListener('click', () => { if (state.page > 1) { state.page--; state.backend ? loadFiles() : renderFiles(); } });
 $('#next-page').addEventListener('click', () => { if (state.page < state.totalPages) { state.page++; state.backend ? loadFiles() : renderFiles(); } });
 $('#file-list').addEventListener('click', async (event) => {
@@ -89,42 +89,102 @@ function createUploadItem(file) {
   el.innerHTML = `<div class="upload-head"><span class="upload-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><button type="button" class="icon-button" data-pause title="暂停">⏸</button><button type="button" class="icon-button" data-cancel title="取消">✕</button></div><div class="upload-bar"><span></span></div><div class="upload-info"><span data-status>等待中…</span><span data-percent>0%</span></div>`;
   $('#upload-manager').appendChild(el);
   const bar = el.querySelector('.upload-bar span'); const status = el.querySelector('[data-status]'); const percent = el.querySelector('[data-percent]'); const pauseBtn = el.querySelector('[data-pause]');
-  const item = { el, paused: false, cancelled: false, uploadId: null, resume: null,
-    update(done, total) { const pct = total ? Math.round(done / total * 100) : 0; bar.style.width = `${pct}%`; percent.textContent = `${pct}%`; status.textContent = `装载中 ${done} / ${total} 分块`; },
+  const item = { el, file, paused: false, cancelled: false, uploadId: null, storageKey: null, resume: null, xhr: null, total: 0, baseBytes: 0, loadedBytes: 0,
+    update() { const size = file.size || 1; const bytes = Math.min(size, this.baseBytes + this.loadedBytes); const pct = Math.round(bytes / size * 100); bar.style.width = `${pct}%`; percent.textContent = `${pct}%`; status.textContent = `装载中 ${formatSize(bytes)} / ${formatSize(size)}`; },
     setPaused() { el.classList.add('is-paused'); status.textContent = '已暂停'; pauseBtn.textContent = '▶'; pauseBtn.title = '继续'; },
     setResumed() { el.classList.remove('is-paused'); pauseBtn.textContent = '⏸'; pauseBtn.title = '暂停'; },
-    fail(message) { el.classList.add('is-error'); status.textContent = message; percent.textContent = ''; pauseBtn.remove(); el.querySelector('[data-cancel]').textContent = '✕'; },
+    fail(message) { el.classList.add('is-error'); status.textContent = message; percent.textContent = ''; pauseBtn.remove(); },
     finish() { bar.style.width = '100%'; percent.textContent = '100%'; status.textContent = '装载完成'; pauseBtn.remove(); el.querySelector('[data-cancel]').remove(); setTimeout(() => { el.remove(); }, 4000); },
     dismiss() { el.remove(); } };
-  pauseBtn.addEventListener('click', () => { if (item.paused) { item.paused = false; item.setResumed(); if (item.resume) { const go = item.resume; item.resume = null; go(); } } else { item.paused = true; item.setPaused(); } });
-  el.querySelector('[data-cancel]').addEventListener('click', () => { item.cancelled = true; item.paused = false; if (item.resume) { const go = item.resume; item.resume = null; go(); } item.dismiss(); if (item.uploadId) request(`/files/upload/${encodeURIComponent(item.uploadId)}`, { method: 'DELETE' }).catch(() => {}); localStorage.removeItem(uploadKey(file)); });
+  pauseBtn.addEventListener('click', () => {
+    if (item.paused) { if (!item.file.slice) return; item.paused = false; item.setResumed(); if (item.resume) { const go = item.resume; item.resume = null; go(); } }
+    else { item.paused = true; item.setPaused(); if (item.xhr) item.xhr.abort(); if (item.resume) { const go = item.resume; item.resume = null; go(); } }
+  });
+  el.querySelector('[data-cancel]').addEventListener('click', () => {
+    item.cancelled = true; item.paused = false; if (item.xhr) item.xhr.abort();
+    if (item.resume) { const go = item.resume; item.resume = null; go(); }
+    item.dismiss(); if (item.storageKey) localStorage.removeItem(item.storageKey);
+    if (item.uploadId) request(`/files/upload/${encodeURIComponent(item.uploadId)}`, { method: 'DELETE' }).catch(() => {});
+  });
   return item;
 }
+function uploadChunkXHR(uploadId, index, chunk, item) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest(); item.xhr = xhr;
+    xhr.open('POST', `${API}/files/upload/chunk?upload_id=${encodeURIComponent(uploadId)}&chunk_index=${index}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.addEventListener('progress', (event) => { if (event.lengthComputable) { item.loadedBytes = event.loaded; item.update(); } });
+    xhr.addEventListener('load', () => { if (xhr.status >= 200 && xhr.status < 300) resolve(); else { let message = `分块上传失败 (${xhr.status})`; try { message = JSON.parse(xhr.responseText).error || message; } catch (_) {} reject(new Error(message)); } });
+    xhr.addEventListener('error', () => reject(new Error('网络连接中断')));
+    xhr.addEventListener('abort', () => { const error = new Error('已暂停'); error.paused = true; reject(error); });
+    xhr.send(chunk);
+  });
+}
+async function runUpload(item, init, key) {
+  const done = new Set(init.uploaded_chunks || []); const total = init.total_chunks;
+  item.total = total; item.baseBytes = [...done].reduce((sum, i) => sum + Math.min(init.chunk_size, item.file.size - i * init.chunk_size), 0); item.loadedBytes = 0; item.update();
+  for (let index = 0; index < total; index++) {
+    if (item.cancelled) return;
+    if (item.paused) await new Promise((resolve) => { item.resume = resolve; });
+    if (item.cancelled) return;
+    if (done.has(index)) continue;
+    const file = item.file;
+    const start = index * init.chunk_size; const chunk = file.slice(start, Math.min(file.size, start + init.chunk_size));
+    item.baseBytes = start; item.loadedBytes = 0; item.update();
+    try { await uploadChunkXHR(init.upload_id, index, chunk, item); }
+    catch (error) {
+      if (error.paused && item.paused && !item.cancelled) { index--; await new Promise((resolve) => { item.resume = resolve; }); continue; }
+      throw error;
+    } finally { item.xhr = null; }
+    if (item.cancelled) return;
+  }
+  await request('/files/upload/complete', { ...jsonOptions('POST', { upload_id: init.upload_id }), headers: { 'Content-Type': 'application/json', 'X-File-Mime': item.file.type || 'application/octet-stream' } });
+  localStorage.removeItem(key); item.finish(); toast(`已装载：${item.file.name}`);
+}
 async function uploadFile(file) {
-  const item = createUploadItem(file); const key = uploadKey(file); const saved = localStorage.getItem(key);
+  const item = createUploadItem(file); const key = uploadKey(file); item.storageKey = key; const saved = localStorage.getItem(key);
   try {
     const init = await request('/files/upload/init', jsonOptions('POST', { name: file.name, size: file.size, chunk_size: 4 * 1024 * 1024, upload_id: saved || undefined }));
     if (item.cancelled) return;
     item.uploadId = init.upload_id; localStorage.setItem(key, init.upload_id);
-    const done = new Set(init.uploaded_chunks || []); const total = init.total_chunks; item.update(done.size, total);
-    for (let index = 0; index < total; index++) {
-      if (item.cancelled) return;
-      if (item.paused) await new Promise((resolve) => { item.resume = resolve; });
-      if (item.cancelled) return;
-      if (done.has(index)) { item.update(index + 1, total); continue; }
-      const start = index * init.chunk_size; const chunk = file.slice(start, Math.min(file.size, start + init.chunk_size));
-      await request(`/files/upload/chunk?upload_id=${encodeURIComponent(init.upload_id)}&chunk_index=${index}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: chunk });
-      item.update(index + 1, total);
-    }
-    if (item.cancelled) return;
-    await request('/files/upload/complete', { ...jsonOptions('POST', { upload_id: init.upload_id }), headers: { 'Content-Type': 'application/json', 'X-File-Mime': file.type || 'application/octet-stream' } });
-    localStorage.removeItem(key); item.finish(); toast(`已装载：${file.name}`);
+    await runUpload(item, init, key);
   } catch (error) {
     if (item.cancelled) { const cancelled = new Error('已取消'); cancelled.cancelled = true; throw cancelled; }
     item.fail(error.message || '装载失败'); throw error;
   }
 }
+async function resumePendingUploads() {
+  const prefix = 'e5dtreepan-upload-';
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i); if (!key || !key.startsWith(prefix)) continue;
+    const uploadId = localStorage.getItem(key); if (!uploadId) continue;
+    const parts = key.slice(prefix.length).split('-'); parts.pop(); const size = Number(parts.pop()); const name = parts.join('-');
+    const stub = { name, size, type: '' };
+    const item = createUploadItem(stub); item.uploadId = uploadId; item.storageKey = key;
+    try {
+      const init = await request('/files/upload/init', jsonOptions('POST', { name, size, chunk_size: 4 * 1024 * 1024, upload_id: uploadId }));
+      item.total = init.total_chunks;
+      const done = new Set(init.uploaded_chunks || []);
+      item.baseBytes = [...done].reduce((sum, idx) => sum + Math.min(init.chunk_size, size - idx * init.chunk_size), 0); item.update();
+      item.paused = true; item.setPaused();
+      item.el.querySelector('[data-status]').textContent = '已暂停（页面已刷新，点击 ▶ 重新选择文件继续）';
+      item.el.querySelector('[data-pause]').addEventListener('click', () => {
+        if (item.paused && !item.file.slice) {
+          const input = document.createElement('input'); input.type = 'file';
+          input.addEventListener('change', () => {
+            const picked = input.files[0]; if (!picked) return;
+            if (picked.name !== name || picked.size !== size) { toast('所选文件与待续传文件不一致'); return; }
+            item.file = picked; item.paused = false; item.setResumed();
+            if (item.resume) { const go = item.resume; item.resume = null; go(); }
+          });
+          input.click();
+        }
+      });
+      (async () => { await runUpload(item, init, key); await loadFiles(); })().catch((error) => { if (!item.cancelled) item.fail(error.message || '装载失败'); });
+    } catch (error) { item.fail(error.message || '恢复上传失败'); }
+  }
+}
 $('#username-form').addEventListener('submit', async (event) => { event.preventDefault(); const name = $('#new-username').value.trim(); if (name.length < 3) return toast('工坊名称至少需要 3 个字符'); try { if (state.backend) { const data = await request('/user', jsonOptions('PUT', { username: name })); state.user = data.username; } else { state.user = name; localStorage.setItem('e5dtreepan-user', name); } $('#current-user').textContent = state.user; $('#identity-name').textContent = state.user; toast('工坊名称已更新'); } catch (error) { toast(error.message); } });
 $('#password-form').addEventListener('submit', async (event) => { event.preventDefault(); const oldPassword = $('#old-password').value; const next = $('#new-password').value; if (!state.backend && oldPassword !== state.password) return $('#password-error').textContent = '当前访问密钥不正确。'; if (next.length < 6) return $('#password-error').textContent = '新访问密钥至少需要 6 个字符。'; if (next !== $('#confirm-password').value) return $('#password-error').textContent = '两次输入的新密钥不一致。'; try { if (state.backend) await request('/user/password', jsonOptions('PUT', { old_password: oldPassword, new_password: next })); else state.password = next; $('#password-error').textContent = ''; event.target.reset(); if (state.backend) showLogin(); toast('访问密钥已更换，请重新登录'); } catch (error) { $('#password-error').textContent = error.message; } });
 
-(async () => { try { const me = await request('/me'); state.backend = true; state.user = me.username; const clipboard = await request('/clipboard'); state.clipboard = clipboard.content || ''; showApp(); await loadFiles(); } catch (error) { if (error.status === 401) { state.backend = true; showLogin(); } else showDemo(); } })();
+(async () => { try { const me = await request('/me'); state.backend = true; state.user = me.username; const clipboard = await request('/clipboard'); state.clipboard = clipboard.content || ''; showApp(); await loadFiles(); resumePendingUploads(); } catch (error) { if (error.status === 401) { state.backend = true; showLogin(); } else showDemo(); } })();
