@@ -14,7 +14,7 @@
   <div class="ambient ambient-left" aria-hidden="true"></div>
   <div class="ambient ambient-right" aria-hidden="true"></div>
 
-  <section id="login-view" class="login-shell">
+  <section id="login-view" class="login-shell hidden">
     <div class="login-machine" aria-hidden="true">
       <span class="pipe pipe-one"></span><span class="pipe pipe-two"></span><span class="pipe pipe-three"></span>
       <span class="gear gear-large"></span><span class="gear gear-small"></span>
@@ -26,8 +26,8 @@
       <h1>进入工坊</h1>
       <p class="login-copy">接入你的私人资料库，继续管理云剪切板与暂存文件。</p>
       <form id="login-form" class="form-stack">
-        <label>工坊身份<input id="login-username" name="username" autocomplete="username" value="admin" required></label>
-        <label>访问密钥<input id="login-password" name="password" type="password" autocomplete="current-password" value="admin" required></label>
+        <label>工坊身份<input id="login-username" name="username" autocomplete="username" required></label>
+        <label>访问密钥<input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
         <p id="login-error" class="form-error" role="alert"></p>
         <button class="button button-primary button-wide" type="submit"><span class="icon" data-icon="unlock"></span>启动连接</button>
       </form>
