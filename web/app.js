@@ -25,6 +25,8 @@ function showApp() {
   $('#login-view').classList.add('hidden'); $('#app-view').classList.remove('hidden');
   $('#current-user').textContent = state.user || 'admin'; $('#identity-name').textContent = state.user || 'admin'; $('#new-username').value = state.user || 'admin';
   $('#clipboard-text').value = state.clipboard; updateCharCount();
+  const hash = location.hash.slice(1);
+  if (['clipboard', 'files', 'user'].includes(hash)) activateTab(hash);
 }
 function updateCharCount() { $('#char-count').textContent = `${$('#clipboard-text').value.length.toLocaleString()} / 1,000,000`; }
 function activateTab(tab) { $$('.nav-tab').forEach((button) => button.classList.toggle('active', button.dataset.tab === tab)); $$('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.dataset.panel === tab)); location.hash = tab; if (tab === 'files' && state.backend) loadFiles(); }
@@ -49,7 +51,6 @@ async function loadBackendData() {
     const me = await request('/me'); state.backend = true; state.user = me.username;
     const clipboard = await request('/clipboard'); state.clipboard = clipboard.content || '';
     showApp(); await loadFiles();
-    if (location.hash && ['clipboard', 'files', 'user'].includes(location.hash.slice(1))) activateTab(location.hash.slice(1));
   } catch (error) { if (error.status === 401) { state.backend = true; showLogin(); } else state.backend = false; }
 }
 function showDemo() { state.user = localStorage.getItem('e5dtreepan-user') || ''; state.clipboard = localStorage.getItem('e5dtreepan-clipboard') || ''; state.files = JSON.parse(localStorage.getItem('e5dtreepan-files') || 'null') || demoFiles; state.total = state.files.length; state.totalPages = Math.max(1, Math.ceil(state.total / state.pageSize)); showApp(); renderFiles(); }
@@ -90,4 +91,4 @@ async function uploadFile(file) {
 $('#username-form').addEventListener('submit', async (event) => { event.preventDefault(); const name = $('#new-username').value.trim(); if (name.length < 3) return toast('工坊名称至少需要 3 个字符'); try { if (state.backend) { const data = await request('/user', jsonOptions('PUT', { username: name })); state.user = data.username; } else { state.user = name; localStorage.setItem('e5dtreepan-user', name); } $('#current-user').textContent = state.user; $('#identity-name').textContent = state.user; toast('工坊名称已更新'); } catch (error) { toast(error.message); } });
 $('#password-form').addEventListener('submit', async (event) => { event.preventDefault(); const oldPassword = $('#old-password').value; const next = $('#new-password').value; if (!state.backend && oldPassword !== state.password) return $('#password-error').textContent = '当前访问密钥不正确。'; if (next.length < 6) return $('#password-error').textContent = '新访问密钥至少需要 6 个字符。'; if (next !== $('#confirm-password').value) return $('#password-error').textContent = '两次输入的新密钥不一致。'; try { if (state.backend) await request('/user/password', jsonOptions('PUT', { old_password: oldPassword, new_password: next })); else state.password = next; $('#password-error').textContent = ''; event.target.reset(); if (state.backend) showLogin(); toast('访问密钥已更换，请重新登录'); } catch (error) { $('#password-error').textContent = error.message; } });
 
-(async () => { try { const me = await request('/me'); state.backend = true; state.user = me.username; const clipboard = await request('/clipboard'); state.clipboard = clipboard.content || ''; showApp(); await loadFiles(); } catch (error) { if (error.status === 401) { state.backend = true; showLogin(); } else showDemo(); } if (location.hash && ['clipboard', 'files', 'user'].includes(location.hash.slice(1)) && state.user) activateTab(location.hash.slice(1)); })();
+(async () => { try { const me = await request('/me'); state.backend = true; state.user = me.username; const clipboard = await request('/clipboard'); state.clipboard = clipboard.content || ''; showApp(); await loadFiles(); } catch (error) { if (error.status === 401) { state.backend = true; showLogin(); } else showDemo(); } })();
