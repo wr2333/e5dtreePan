@@ -9,7 +9,7 @@ const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const formatSize = (bytes) => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : bytes < 1073741824 ? `${(bytes / 1048576).toFixed(1)} MB` : `${(bytes / 1073741824).toFixed(2)} GB`;
 const toast = (message) => { const el = $('#toast'); el.textContent = message; el.classList.add('show'); clearTimeout(window.toastTimer); window.toastTimer = setTimeout(() => el.classList.remove('show'), 2600); };
-const setStatus = (message) => { $('#clipboard-status').textContent = message; setTimeout(() => { $('#clipboard-status').textContent = ''; }, 2500); };
+const setStatus = (message) => { const el = $('#clipboard-status'); el.textContent = message; clearTimeout(window.clipboardStatusTimer); window.clipboardStatusTimer = setTimeout(() => { el.textContent = ''; }, 2500); };
 const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[char]));
 
 async function request(path, options = {}) {
@@ -63,7 +63,21 @@ $('#login-form').addEventListener('submit', async (event) => {
 $('#logout-button').addEventListener('click', async () => { if (state.backend) { try { await request('/logout', { method: 'POST' }); } catch (_) {} state.backend = false; showLogin(); toast('连接已安全关闭'); return; } state.user = ''; localStorage.removeItem('e5dtreepan-user'); showLogin(); toast('连接已安全关闭'); });
 $$('.nav-tab').forEach((button) => button.addEventListener('click', () => activateTab(button.dataset.tab)));
 $('#clipboard-text').addEventListener('input', updateCharCount);
-$('#save-clipboard').addEventListener('click', async () => { const content = $('#clipboard-text').value; if (state.backend) { try { await request('/clipboard', jsonOptions('PUT', { content })); state.clipboard = content; setStatus('记录已保存'); } catch (error) { toast(error.message); } } else { state.clipboard = content; localStorage.setItem('e5dtreepan-clipboard', content); setStatus('记录已保存'); } });
+async function saveClipboard() {
+  const content = $('#clipboard-text').value;
+  if (state.backend) {
+    try { await request('/clipboard', jsonOptions('PUT', { content })); state.clipboard = content; setStatus('记录已保存'); }
+    catch (error) { toast(error.message); }
+  } else { state.clipboard = content; localStorage.setItem('e5dtreepan-clipboard', content); setStatus('记录已保存'); }
+}
+$('#save-clipboard').addEventListener('click', saveClipboard);
+document.addEventListener('keydown', (event) => {
+  const saveShortcut = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's';
+  const clipboardVisible = !$('#app-view').classList.contains('hidden') && $('#clipboard-panel').classList.contains('active');
+  if (!saveShortcut || !clipboardVisible) return;
+  event.preventDefault();
+  if (!event.repeat) saveClipboard();
+});
 $('#copy-clipboard').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#clipboard-text').value); setStatus('已复制到系统剪贴板'); } catch (_) { $('#clipboard-text').select(); document.execCommand('copy'); setStatus('已复制，请检查剪贴板'); } });
 $('#clear-clipboard').addEventListener('click', async () => { if (!confirm('确定清空当前云剪切板内容吗？')) return; try { if (state.backend) await request('/clipboard', { method: 'DELETE' }); state.clipboard = ''; $('#clipboard-text').value = ''; updateCharCount(); if (!state.backend) localStorage.setItem('e5dtreepan-clipboard', ''); setStatus('已清空'); } catch (error) { toast(error.message); } });
 $('#previous-page').addEventListener('click', () => { if (state.page > 1) { state.page--; state.backend ? loadFiles() : renderFiles(); } });

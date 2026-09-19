@@ -176,6 +176,12 @@ func contentType(name string) string {
 		return "text/css; charset=utf-8"
 	case ".js":
 		return "application/javascript; charset=utf-8"
+	case ".png":
+		return "image/png"
+	case ".woff2":
+		return "font/woff2"
+	case ".txt":
+		return "text/plain; charset=utf-8"
 	}
 	return "application/octet-stream"
 }

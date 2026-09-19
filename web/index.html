@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#24150f">
   <title>e5dtreePan · 文件暂存</title>
+  <link rel="icon" type="image/png" sizes="128x128" href="icon.png">
+  <link rel="apple-touch-icon" sizes="128x128" href="icon.png">
+  <link rel="preload" href="fonts/eb-garamond-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="layout-overrides.css">
   <link rel="stylesheet" href="mobile-overrides.css">
@@ -55,8 +58,8 @@
           <article class="control-panel panel-surface">
             <div class="panel-title"><span><span class="icon title-icon" data-icon="scroll"></span>当前记录</span><span class="brass-tag">MEMO / 01</span></div>
             <div class="clipboard-toolbar">
-              <span id="clipboard-status" class="action-status"></span>
-              <button id="save-clipboard" class="button button-primary"><span class="icon" data-icon="save"></span><span>保存</span></button>
+              <span id="clipboard-status" class="action-status" role="status" aria-live="polite"></span>
+              <button id="save-clipboard" class="button button-primary" title="保存（Ctrl+S）" aria-keyshortcuts="Control+S Meta+S"><span class="icon" data-icon="save"></span><span>保存</span></button>
               <button id="copy-clipboard" class="button button-secondary"><span class="icon" data-icon="copy"></span><span>复制全部</span></button>
               <button id="clear-clipboard" class="button button-quiet" title="清空内容"><span class="icon" data-icon="trash"></span><span>清空</span></button>
             </div>
