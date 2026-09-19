@@ -2,9 +2,24 @@
 .instrument-stack { display: block; width: 100%; }
 .instrument-stack .quote-plate { width: 100%; }
 
+/* 普通界面文字统一为至少 16px；标题与品牌保留更大的视觉层级 */
+body, body * { font-size: 16px !important; }
+.brand, .brand-mark { font-size: 20px !important; }
+.login-panel h1, .workshop h1, .files-head h2 { font-size: 32px !important; }
+.archive-heading h2 { font-size: 26px !important; }
+.panel-title, .dialog-title, .storage-top strong { font-size: 18px !important; }
+.quote-mark { font-size: 48px !important; }
+.avatar, .identity-badge strong { font-size: 18px !important; }
+
 @media (max-width: 560px) {
-  /* 移动端 Logo 只保留图标，给导航与用户区域留出空间 */
+  /* 16px 导航改为双行顶栏，避免在窄屏中挤压或截断 */
+  .topbar { flex-wrap: wrap; }
   .brand { width: 28px; }
   .brand-name { display: none; }
+  .main-nav { order: 3; flex: 1 0 100%; width: 100%; }
+  .user-menu { margin-left: auto; }
+  .clipboard-toolbar { margin-top: 32px; }
+  .login-panel h1, .workshop h1, .files-head h2 { font-size: 26px !important; }
+  .archive-heading h2 { font-size: 24px !important; }
   .file-actions { order: 2; }
 }

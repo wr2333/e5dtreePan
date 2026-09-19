@@ -66,7 +66,7 @@ python -m http.server 4298 --directory E:/vibe/e5dtreePan
 | 文件存储 | **本地磁盘目录** | 直接落盘，零额外组件 |
 | 密码哈希 | `golang.org/x/crypto/bcrypt` | 成熟可靠，成本参数可调 |
 | 前端 | **原生 HTML + CSS + 少量原生 JS**，无构建步骤 | 无 npm/打包产物，体积最小；响应式布局适配两端 |
-| 前端字体 | 本地 WOFF2（EB Garamond + 精简中文衬线子集） | Windows/Android 显示一致，无 CDN 依赖；字体资源合计约 140 KB |
+| 前端字体 | 英文使用本地 EB Garamond WOFF2；中文优先使用微软雅黑 | 无 CDN 依赖；内嵌字体资源约 44 KB，不支持微软雅黑的系统回退到系统无衬线字体 |
 | 前端图标 | 内联 SVG + 128×128 PNG favicon | 无外部图标依赖，离线可用 |
 | 会话 | 服务端签发的随机 Token + `HttpOnly` Cookie | 见 §5.1 |
 
@@ -293,7 +293,7 @@ CREATE TABLE uploads (
 
 - 单页应用（SPA）风格，原生 JS 控制页签切换，无路由库。
 - 响应式：移动端（< 768px）单列、按钮图标化；桌面端（≥ 768px）自适应宽度。
-- 整体使用本地自托管的 EB Garamond；中文界面字符配套精简的 Noto Serif SC 子集，以保持 Windows/Android 一致并控制体积。
+- 英文使用本地自托管的 EB Garamond，中文优先使用微软雅黑；普通界面文字不小于 16px，标题保留更大的字号层级。
 - 网站图标为 `web/icon.png`：128×128 PNG，支持透明背景；可直接替换同名文件后重新编译部署。
 
 ### 8.1 登录页
@@ -358,7 +358,7 @@ e5dtreePan/
 ├── web/                    # 前端静态资源（内嵌到二进制）
 │   ├── index.html
 │   ├── icon.png              # 128×128 透明 PNG 网站图标，可替换
-│   ├── fonts/                # 本地 WOFF2 字体与 OFL 许可证
+│   ├── fonts/                # EB Garamond WOFF2 字体与 OFL 许可证
 │   ├── style.css
 │   ├── layout-overrides.css
 │   ├── mobile-overrides.css
@@ -477,7 +477,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now e5dtreePan
 - 上传/下载全链路流式（`io.Copy`），峰值内存 ≈ 一个分片大小，与文件大小无关。
 - Linux 下可用空间通过 `statfs` 即时计算，无定时任务；其他系统返回未知值，仅用于本地开发。
 - SQLite 设置 `busy_timeout` + 单写连接串行化，避免锁竞争；单用户场景无并发压力。
-- 静态资源 `embed` 内嵌；字体使用 WOFF2 与按界面字符精简的中文子集，额外体积约 140 KB。
+- 静态资源 `embed` 内嵌；EB Garamond 使用 WOFF2，额外体积约 44 KB；中文微软雅黑由客户端系统提供。
 - 大文件列表分页查询（`LIMIT 20 OFFSET n`），避免一次加载全部。
 
 ---
