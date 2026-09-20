@@ -63,6 +63,67 @@ $('#login-form').addEventListener('submit', async (event) => {
 $('#logout-button').addEventListener('click', async () => { if (state.backend) { try { await request('/logout', { method: 'POST' }); } catch (_) {} state.backend = false; showLogin(); toast('连接已安全关闭'); return; } state.user = ''; localStorage.removeItem('e5dtreepan-user'); showLogin(); toast('连接已安全关闭'); });
 $$('.nav-tab').forEach((button) => button.addEventListener('click', () => activateTab(button.dataset.tab)));
 $('#clipboard-text').addEventListener('input', updateCharCount);
+// 云剪切板高度：底部手柄自定义拉伸（鼠标/触摸），并记住上次高度
+const CLIPBOARD_HEIGHT_KEY = 'e5dtreepan-clipboard-height';
+const CLIPBOARD_MIN_HEIGHT = 140;
+const clipboardBox = $('#clipboard-text');
+const clipboardGrip = $('#clipboard-resize');
+const clipboardMaxHeight = () => Math.max(CLIPBOARD_MIN_HEIGHT, Math.round(window.innerHeight * 0.85));
+const clipboardHeight = () => Math.round(clipboardBox.getBoundingClientRect().height);
+function storeClipboardHeight(height) { try { localStorage.setItem(CLIPBOARD_HEIGHT_KEY, String(height)); } catch (_) {} }
+function applyClipboardHeight(height, persist = true) {
+  const next = Math.min(clipboardMaxHeight(), Math.max(CLIPBOARD_MIN_HEIGHT, Math.round(height)));
+  clipboardBox.style.height = `${next}px`;
+  clipboardGrip.setAttribute('aria-valuenow', String(next));
+  if (persist) storeClipboardHeight(next);
+  return next;
+}
+(function initClipboardHeight() {
+  const saved = parseInt(localStorage.getItem(CLIPBOARD_HEIGHT_KEY) || '', 10);
+  if (saved > 0) applyClipboardHeight(saved, false);
+  let dragging = false; let startY = 0; let startHeight = 0;
+  clipboardGrip.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    dragging = true; startY = event.clientY; startHeight = clipboardHeight();
+    clipboardGrip.classList.add('is-active');
+    document.body.classList.add('adjusting-clipboard');
+    if (clipboardGrip.setPointerCapture) clipboardGrip.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  clipboardGrip.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    applyClipboardHeight(startHeight + event.clientY - startY, false);
+    event.preventDefault();
+  });
+  const endDrag = (event) => {
+    if (!dragging) return;
+    dragging = false;
+    clipboardGrip.classList.remove('is-active');
+    document.body.classList.remove('adjusting-clipboard');
+    if (clipboardGrip.hasPointerCapture && clipboardGrip.hasPointerCapture(event.pointerId)) clipboardGrip.releasePointerCapture(event.pointerId);
+    storeClipboardHeight(clipboardHeight());
+  };
+  clipboardGrip.addEventListener('pointerup', endDrag);
+  clipboardGrip.addEventListener('pointercancel', endDrag);
+  clipboardGrip.addEventListener('dblclick', () => { clipboardBox.style.height = ''; storeClipboardHeight(clipboardHeight()); });
+  clipboardGrip.addEventListener('keydown', (event) => {
+    const delta = event.key === 'ArrowUp' ? -24 : event.key === 'ArrowDown' ? 24 : 0;
+    if (!delta) return;
+    event.preventDefault();
+    applyClipboardHeight(clipboardHeight() + delta);
+  });
+  // 桌面端使用原生右下角拉伸时同样记住高度
+  if (window.ResizeObserver) {
+    let lastHeight = clipboardHeight(); let timer = 0;
+    new ResizeObserver(() => {
+      const height = clipboardHeight();
+      if (height === lastHeight) return;
+      lastHeight = height;
+      if (dragging) return;
+      clearTimeout(timer); timer = setTimeout(() => storeClipboardHeight(height), 400);
+    }).observe(clipboardBox);
+  }
+})();
 async function saveClipboard() {
   const content = $('#clipboard-text').value;
   if (state.backend) {

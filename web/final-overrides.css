@@ -2,24 +2,27 @@
 .instrument-stack { display: block; width: 100%; }
 .instrument-stack .quote-plate { width: 100%; }
 
-/* 普通界面文字统一为至少 16px；标题与品牌保留更大的视觉层级 */
-body, body * { font-size: 16px !important; }
-.brand, .brand-mark { font-size: 20px !important; }
-.login-panel h1, .workshop h1, .files-head h2 { font-size: 32px !important; }
-.archive-heading h2 { font-size: 26px !important; }
-.panel-title, .dialog-title, .storage-top strong { font-size: 18px !important; }
-.quote-mark { font-size: 48px !important; }
-.avatar, .identity-badge strong { font-size: 18px !important; }
+/* 常规界面文字统一为 14px；标题与品牌保留更大的视觉层级 */
+body, body * { font-size: 14px !important; }
+.brand, .brand-mark { font-size: 19px !important; }
+.login-panel h1, .workshop h1, .files-head h2 { font-size: 28px !important; }
+.archive-heading h2 { font-size: 23px !important; }
+.panel-title, .dialog-title, .storage-top strong { font-size: 16px !important; }
+.quote-mark { font-size: 42px !important; }
+.avatar, .identity-badge strong { font-size: 16px !important; }
 
 @media (max-width: 560px) {
-  /* 16px 导航改为双行顶栏，避免在窄屏中挤压或截断 */
-  .topbar { flex-wrap: wrap; }
-  .brand { width: 28px; }
+  /* 顶栏与按钮保持单行，避免窄屏折行 */
+  .topbar { flex-wrap: nowrap; }
+  .brand { width: auto; }
   .brand-name { display: none; }
-  .main-nav { order: 3; flex: 1 0 100%; width: 100%; }
-  .user-menu { margin-left: auto; }
-  .clipboard-toolbar { margin-top: 32px; }
-  .login-panel h1, .workshop h1, .files-head h2 { font-size: 26px !important; }
-  .archive-heading h2 { font-size: 24px !important; }
+  .main-nav { order: initial; flex: 1 1 auto; width: auto; min-width: 0; }
+  .nav-tab { flex: 1 1 0; min-width: 0; font-size: 13px !important; }
+  .user-menu, .user-menu * { font-size: 12px !important; }
+  #current-user { display: inline-block; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+  .clipboard-toolbar { margin-top: 26px; }
+  .clipboard-toolbar .button { font-size: 13px !important; }
+  .login-panel h1, .workshop h1, .files-head h2 { font-size: 24px !important; }
+  .archive-heading h2 { font-size: 22px !important; }
   .file-actions { order: 2; }
 }
