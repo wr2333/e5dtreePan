@@ -39,13 +39,21 @@ jobs:
           go build -trimpath -ldflags="-s -w" -o dist/e5dtreePan .
           chmod +x dist/e5dtreePan
 
-      - name: 生成部署压缩包
+      - name: 生成部署压缩包与校验值
         run: |
           cp deploy/e5dtreePan.service dist/
           cp deploy/nginx.conf.example dist/
           cp README.md dist/
           tar -C dist -czf e5dtreePan-linux-amd64.tar.gz .
+          (cd dist && sha256sum e5dtreePan > e5dtreePan.sha256)
           sha256sum e5dtreePan-linux-amd64.tar.gz > e5dtreePan-linux-amd64.tar.gz.sha256
+          cat dist/e5dtreePan.sha256 e5dtreePan-linux-amd64.tar.gz.sha256
+          {
+            echo '### 构建校验值（SHA-256）'
+            echo '```'
+            cat dist/e5dtreePan.sha256 e5dtreePan-linux-amd64.tar.gz.sha256
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
@@ -53,6 +61,7 @@ jobs:
           name: e5dtreePan-linux-amd64
           path: |
             dist/e5dtreePan
+            dist/e5dtreePan.sha256
             e5dtreePan-linux-amd64.tar.gz
             e5dtreePan-linux-amd64.tar.gz.sha256
           if-no-files-found: error

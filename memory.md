@@ -24,6 +24,9 @@
 - 已移除云剪切板页的引言卡片（`.quote-plate` / `.instrument-stack` 及其死样式已清理）。
 
 ## 注意事项
-- 本机未安装 Go，无法本地 `go build`/`go test`；前端改动请用 `node --check web/app.js` + 浏览器实测。
+- **项目根目录下有个未跟踪的 `e5dtreePan`（8.7MB，Linux ELF）是用户按需保留的下载产物，不要 `git add -A`，也不要动它**（commit 时用明确路径）。
+- 构建产物可对账：CI 每次会生成 `dist/e5dtreePan.sha256` 与 `e5dtreePan-linux-amd64.tar.gz.sha256`，并把两个校验值写进 Actions 运行摘要（Summary）后随产物上传。
+- 下载的二进制若被 Chrome 报“危险文件”，优先考虑“无签名 + 新哈希无下载信誉 / 增强型安全浏览多引擎误报”而不是病毒；验证方式：读二进制里 Go 的构建信息（`vcs.revision`、`vcs.modified=false`、`dep … h1:` 与 `go.sum` 逐条对比）、比对内嵌 `web/*` 资源与仓库字节是否一致、检查节表末尾是否有追加数据。（执行过：commit bc44c3c 的产物经验证为原样构建，无追加数据、依赖与资源全合；注意本地 `web/index.html` 是 CRLF，CI 检出为 LF，比对时需去 `\r`。）
+- 本机未安装 Go，无法本地 `go build`/`go test`；前端改动请用 `node --check web/app.js` + 浏览器实测。修改 workflow YAML 时可用“提取 run 块 + `bash -n`”代替 YAML 解析器做回归。
 - 本机 Chrome 为 Chrome++ 便携版（`D:\Chrome\App`），会忽略 `--headless` 等参数并可能路由到正在使用的浏览器会话，**不要**用它做无头自动化测试。
 - 浏览器实测清单（拖拽相关）：单文件 / 多文件 / 文件+目录混合 / 纯目录 / 拖到顶栏与空白处也能装载 / 拖出窗口四边遮罩均复位 / 面板内子元素间移动不闪烁 / 非文件页拖入不导航且有提示 / 重复拖入同一文件不并发 / 再次选择同一文件仍触发 change / 真实后端（非 demo）断点续传与下载校验。
