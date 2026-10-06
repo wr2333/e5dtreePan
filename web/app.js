@@ -152,7 +152,7 @@ $('#file-list').addEventListener('click', async (event) => {
 });
 $('#close-details').addEventListener('click', () => $('#file-details').close());
 $('#file-details').addEventListener('click', (event) => { if (event.target === $('#file-details')) $('#file-details').close(); });
-$('#file-input').addEventListener('change', (event) => { const files = [...event.target.files]; event.target.value = ''; handleFiles(files); });
+$('#file-input').addEventListener('change', (event) => { const files = [...event.target.files]; event.target.value = ''; handleFiles(files).catch((error) => toast(error.message || '装载失败')); });
 
 /* ---------- 文件暂存：拖拽装载 ---------- */
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024; // 与后端 maxUpload 保持一致
@@ -185,9 +185,10 @@ async function handleFiles(files) {
 const filesPanel = $('#files-panel');
 const filesDropzone = $('#files-dropzone');
 const isFileDrag = (event) => Array.from((event.dataTransfer && event.dataTransfer.types) || []).includes('Files');
-let dragDepth = 0;
-function setDragActive(active) { filesPanel.classList.toggle('is-dragover', active); filesDropzone.setAttribute('aria-hidden', String(!active)); }
-function resetDrag() { dragDepth = 0; setDragActive(false); }
+const filesTabActive = () => !$('#app-view').classList.contains('hidden') && filesPanel.classList.contains('active');
+let dragDepth = 0; let dragHintShown = false;
+function setDragActive(active) { filesPanel.classList.toggle('is-dragover', active); filesDropzone.setAttribute('aria-hidden', String(!active)); document.body.classList.toggle('dragging-files', active); }
+function resetDrag() { dragDepth = 0; dragHintShown = false; setDragActive(false); }
 // 必须在 drop 事件内同步取出文件：DataTransfer 在事件结束后可能失效
 function collectDroppedFiles(dataTransfer) {
   const files = []; let folders = 0;
@@ -204,34 +205,46 @@ function collectDroppedFiles(dataTransfer) {
   } else files.push(...dataTransfer.files);
   return { files, folders };
 }
-filesPanel.addEventListener('dragenter', (event) => { if (!isFileDrag(event)) return; event.preventDefault(); dragDepth++; setDragActive(true); });
-filesPanel.addEventListener('dragover', (event) => { if (!isFileDrag(event)) return; event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; setDragActive(true); });
-filesPanel.addEventListener('dragleave', (event) => {
+function acceptDroppedFiles(dataTransfer) {
+  const { files, folders } = collectDroppedFiles(dataTransfer);
+  resetDrag();
+  if (folders) toast(folders > 1 ? `已忽略 ${folders} 个文件夹，请拖入文件` : '暂不支持拖入文件夹，请直接拖入文件');
+  if (files.length) handleFiles(files).catch((error) => toast(error.message || '装载失败'));
+  else if (!folders) toast('未识别到可装载的文件');
+}
+// 云剪切板等其他页面拖入文件只阻止浏览器直接打开（避免丢失未保存内容），只有文件暂存页整页接收
+const dragOutOfWindow = (event) => event.clientX <= 0 || event.clientY <= 0 || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight;
+document.addEventListener('dragenter', (event) => {
   if (!isFileDrag(event)) return;
+  if (filesTabActive()) { event.preventDefault(); dragDepth++; setDragActive(true); return; }
+  if ($('#app-view').classList.contains('hidden') || dragHintShown) return; // 登录页等只阻止浏览器打开文件
+  dragHintShown = true; toast('把文件拖到「文件暂存」页才能装载');
+});
+document.addEventListener('dragover', (event) => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  const active = filesTabActive();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = active ? 'copy' : 'none';
+  if (active) setDragActive(true);
+});
+document.addEventListener('dragleave', (event) => {
+  if (!isFileDrag(event)) return;
+  if (dragOutOfWindow(event)) return resetDrag();
   dragDepth = Math.max(0, dragDepth - 1);
   if (!dragDepth) setDragActive(false);
 });
-filesPanel.addEventListener('drop', (event) => {
+document.addEventListener('drop', (event) => {
   if (!isFileDrag(event)) return;
-  event.preventDefault(); event.stopPropagation();
-  const { files, folders } = collectDroppedFiles(event.dataTransfer);
+  event.preventDefault();
+  if (filesTabActive()) return acceptDroppedFiles(event.dataTransfer);
   resetDrag();
-  if (folders) toast(folders > 1 ? `已忽略 ${folders} 个文件夹，请拖入文件` : '暂不支持拖入文件夹，请直接拖入文件');
-  if (files.length) handleFiles(files);
-  else if (!folders) toast('未识别到可装载的文件');
+  if (!$('#app-view').classList.contains('hidden')) toast('请先进入「文件暂存」页，再把文件拖入其中');
 });
 window.addEventListener('dragend', resetDrag);
 window.addEventListener('blur', resetDrag);
-document.addEventListener('dragleave', (event) => { if (isFileDrag(event) && (event.clientX <= 0 || event.clientY <= 0)) resetDrag(); }); // 拖出窗口
+// 拖拽中断（如按 Esc 或系统取消）可能不触发 dragleave，鼠标回到页面时兜底复位
+window.addEventListener('mouseover', () => { if (document.body.classList.contains('dragging-files')) resetDrag(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) resetDrag(); });
-// 兜底：拖拽文件导致浏览器直接打开文件会丢掉未保存的剪切板内容
-document.addEventListener('dragover', (event) => { if (isFileDrag(event)) event.preventDefault(); });
-document.addEventListener('drop', (event) => {
-  if (!isFileDrag(event)) return;
-  event.preventDefault(); resetDrag();
-  if ($('#app-view').classList.contains('hidden')) return;
-  if (!$('#files-panel').classList.contains('active')) toast('请先进入「文件暂存」页，再把文件拖入其中');
-});
 const uploadKey = (file) => `e5dtreepan-upload-${file.name}-${file.size}-${file.lastModified}`;
 function createUploadItem(file) {
   const el = document.createElement('div'); el.className = 'upload-item';

@@ -16,6 +16,8 @@ body, body * { font-size: 14px !important; }
 .dropzone-icon { width: 42px; height: 42px; color: var(--brass-light); animation: dropbob 2.4s ease-in-out infinite; }
 .dropzone-plate strong { color: var(--brass-light); font-family: Cinzel, serif; font-size: 21px !important; font-weight: 600; letter-spacing: 2px; }
 .dropzone-plate span:last-child { color: var(--muted); }
+/* 文件暂存页激活时，整页都可接收拖入：视口四周出示意边框 */
+body.dragging-files::after { content: ''; position: fixed; inset: 0; z-index: 5; border: 2px dashed rgba(205, 148, 86, .8); box-shadow: inset 0 0 80px rgba(205, 148, 86, .18); pointer-events: none; }
 @keyframes dropbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
 @media (hover: hover) and (pointer: fine) { .upload-hint { display: block; } }
 @media (max-width: 560px) {
