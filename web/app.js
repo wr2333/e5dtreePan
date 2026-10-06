@@ -225,7 +225,7 @@ document.addEventListener('dragover', (event) => {
   event.preventDefault();
   const active = filesTabActive();
   if (event.dataTransfer) event.dataTransfer.dropEffect = active ? 'copy' : 'none';
-  if (active) setDragActive(true);
+  if (active) { dragDepth = Math.max(1, dragDepth); setDragActive(true); } // 复位后重新进入时恢复基准深度，避免子元素 dragleave 造成闪烁
 });
 document.addEventListener('dragleave', (event) => {
   if (!isFileDrag(event)) return;
