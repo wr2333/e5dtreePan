@@ -1,16 +1,23 @@
-/* 当前记录与工坊守则统一使用完整内容宽度 */
-.instrument-stack { display: block; width: 100%; }
-.instrument-stack .quote-plate { width: 100%; }
-
 /* 常规界面文字统一为 14px；标题与品牌保留更大的视觉层级 */
 body, body * { font-size: 14px !important; }
 .brand, .brand-mark { font-size: 19px !important; }
 .login-panel h1, .workshop h1, .files-head h2 { font-size: 28px !important; }
 .archive-heading h2 { font-size: 23px !important; }
 .panel-title, .dialog-title, .storage-top strong { font-size: 16px !important; }
-.quote-mark { font-size: 42px !important; }
 .avatar, .identity-badge strong { font-size: 16px !important; }
 
+/* ---------- 文件暂存：拖拽装载 ---------- */
+#files-panel { position: relative; }
+.upload-actions { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.upload-hint { display: none; color: var(--dim); font-size: 10px !important; letter-spacing: .5px; white-space: nowrap; }
+.files-dropzone { position: absolute; inset: -6px; z-index: 4; display: none; place-items: center; border: 2px dashed var(--brass); background: rgba(24, 13, 9, .9); box-shadow: inset 0 0 70px rgba(205, 148, 86, .16); pointer-events: none; }
+#files-panel.is-dragover .files-dropzone { display: grid; animation: fadein .16s ease; }
+.dropzone-plate { display: grid; justify-items: center; gap: 12px; padding: 34px 46px; border: 1px solid rgba(205, 148, 86, .45); background: linear-gradient(145deg, rgba(83, 49, 30, .96), rgba(43, 25, 17, .96)); box-shadow: 0 16px 40px rgba(8, 4, 2, .55); text-align: center; }
+.dropzone-icon { width: 42px; height: 42px; color: var(--brass-light); animation: dropbob 2.4s ease-in-out infinite; }
+.dropzone-plate strong { color: var(--brass-light); font-family: Cinzel, serif; font-size: 21px !important; font-weight: 600; letter-spacing: 2px; }
+.dropzone-plate span:last-child { color: var(--muted); }
+@keyframes dropbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@media (hover: hover) and (pointer: fine) { .upload-hint { display: block; } }
 @media (max-width: 560px) {
   /* 顶栏与按钮保持单行，避免窄屏折行 */
   .topbar { flex-wrap: nowrap; }
@@ -25,4 +32,5 @@ body, body * { font-size: 14px !important; }
   .login-panel h1, .workshop h1, .files-head h2 { font-size: 24px !important; }
   .archive-heading h2 { font-size: 22px !important; }
   .file-actions { order: 2; }
+  .upload-actions { width: 100%; align-items: stretch; }
 }

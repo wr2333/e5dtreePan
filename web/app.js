@@ -29,7 +29,7 @@ function showApp() {
   if (['clipboard', 'files', 'user'].includes(hash)) activateTab(hash);
 }
 function updateCharCount() { $('#char-count').textContent = `${$('#clipboard-text').value.length.toLocaleString()} / 1,000,000`; }
-function activateTab(tab) { $$('.nav-tab').forEach((button) => button.classList.toggle('active', button.dataset.tab === tab)); $$('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.dataset.panel === tab)); location.hash = tab; if (tab === 'files' && state.backend) loadFiles(); }
+function activateTab(tab) { $$('.nav-tab').forEach((button) => button.classList.toggle('active', button.dataset.tab === tab)); $$('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.dataset.panel === tab)); location.hash = tab; resetDrag(); if (tab === 'files' && state.backend) loadFiles(); }
 
 function updateQuota(bytes) {
   if (typeof bytes !== 'number' || bytes < 0) return;
@@ -148,15 +148,89 @@ $('#file-list').addEventListener('click', async (event) => {
   const find = (id) => state.files.find((file) => String(file.id) === String(id));
   if (info) { const file = find(info.dataset.info); if (!file) return; $('#detail-name').textContent = file.name; $('#detail-size').textContent = formatSize(file.size); $('#detail-time').textContent = file.time || '未知'; $('#detail-state').textContent = file.status || '已归档'; $('#file-details').showModal(); }
   if (download) { const file = find(download.dataset.download); if (!file) return; if (state.backend) window.location.href = `${API}/files/${encodeURIComponent(file.id)}/download`; else toast(`正在准备下载：${file.name}`); }
-  if (remove) { const file = find(remove.dataset.delete); if (!file || !confirm(`确定完全删除“${file.name}”吗？`)) return; try { if (state.backend) await request(`/files/${encodeURIComponent(file.id)}`, { method: 'DELETE' }); else { state.files = state.files.filter((item) => item !== file); localStorage.setItem('e5dtreepan-files', JSON.stringify(state.files)); } state.total = state.backend ? state.total - 1 : state.files.length; state.totalPages = Math.max(1, Math.ceil(state.total / state.pageSize)); if (state.page > state.totalPages) state.page = state.totalPages; state.backend ? await loadFiles() : renderFiles(); toast('档案已从工坊完全删除'); } catch (error) { toast(error.message); } }
+  if (remove) { const file = find(remove.dataset.delete); if (!file || !confirm(`确定完全删除“${file.name}”吗？`)) return; try { if (state.backend) await request(`/files/${encodeURIComponent(file.id)}`, { method: 'DELETE' }); else { state.files = state.files.filter((item) => item !== file); persistDemoFiles(); } state.total = state.backend ? state.total - 1 : state.files.length; state.totalPages = Math.max(1, Math.ceil(state.total / state.pageSize)); if (state.page > state.totalPages) state.page = state.totalPages; state.backend ? await loadFiles() : renderFiles(); toast('档案已从工坊完全删除'); } catch (error) { toast(error.message); } }
 });
 $('#close-details').addEventListener('click', () => $('#file-details').close());
 $('#file-details').addEventListener('click', (event) => { if (event.target === $('#file-details')) $('#file-details').close(); });
-$('#file-input').addEventListener('change', async (event) => {
-  const files = [...event.target.files]; event.target.value = ''; if (!files.length) return;
-  if (!state.backend) { files.forEach((file) => state.files.unshift({ name: file.name, size: file.size, time: '刚刚', id: Date.now() })); state.total = state.files.length; state.totalPages = Math.max(1, Math.ceil(state.total / state.pageSize)); localStorage.setItem('e5dtreepan-files', JSON.stringify(state.files)); renderFiles(); toast('文件已装载（模板模式）'); return; }
-  for (const file of files) { try { await uploadFile(file); } catch (error) { if (error.cancelled) toast(`已取消装载：${file.name}`); else toast(`${file.name}：${error.message}`); } }
+$('#file-input').addEventListener('change', (event) => { const files = [...event.target.files]; event.target.value = ''; handleFiles(files); });
+
+/* ---------- 文件暂存：拖拽装载 ---------- */
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024; // 与后端 maxUpload 保持一致
+const DEMO_FILE_KEY = 'e5dtreepan-files';
+const inFlightUploads = new Map();
+const fileSignature = (file) => `${file.name}\u0000${file.size}\u0000${file.lastModified || 0}`;
+let demoSeq = 0;
+const newDemoId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `demo-${Date.now()}-${demoSeq++}`);
+function persistDemoFiles() { try { localStorage.setItem(DEMO_FILE_KEY, JSON.stringify(state.files)); } catch (_) {} }
+function validateFiles(files) {
+  const accepted = []; let oversized = 0;
+  files.forEach((file) => { if (file.size > MAX_UPLOAD_BYTES) oversized++; else accepted.push(file); });
+  if (oversized) toast(oversized > 1 ? `已跳过 ${oversized} 个超过 2 GB 的文件` : '已跳过超过 2 GB 的文件');
+  return accepted;
+}
+async function handleFiles(files) {
+  const accepted = validateFiles(files);
+  if (!accepted.length) return;
+  if (!state.backend) {
+    accepted.forEach((file) => state.files.unshift({ name: file.name, size: file.size, time: '刚刚', id: newDemoId() }));
+    state.total = state.files.length; state.totalPages = Math.max(1, Math.ceil(state.total / state.pageSize));
+    persistDemoFiles(); renderFiles(); toast('文件已装载（模板模式）'); return;
+  }
+  for (const file of accepted) {
+    try { await uploadFile(file); }
+    catch (error) { if (error.cancelled) toast(`已取消装载：${file.name}`); else toast(`${file.name}：${error.message}`); }
+  }
   await loadFiles();
+}
+const filesPanel = $('#files-panel');
+const filesDropzone = $('#files-dropzone');
+const isFileDrag = (event) => Array.from((event.dataTransfer && event.dataTransfer.types) || []).includes('Files');
+let dragDepth = 0;
+function setDragActive(active) { filesPanel.classList.toggle('is-dragover', active); filesDropzone.setAttribute('aria-hidden', String(!active)); }
+function resetDrag() { dragDepth = 0; setDragActive(false); }
+// 必须在 drop 事件内同步取出文件：DataTransfer 在事件结束后可能失效
+function collectDroppedFiles(dataTransfer) {
+  const files = []; let folders = 0;
+  const items = dataTransfer.items ? [...dataTransfer.items] : [];
+  if (items.length) {
+    items.forEach((item) => {
+      if (item.kind !== 'file') return;
+      let entry = null;
+      try { entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null; } catch (_) {}
+      const file = item.getAsFile ? item.getAsFile() : null;
+      if (entry && entry.isDirectory) { folders++; return; }
+      if (file) files.push(file);
+    });
+  } else files.push(...dataTransfer.files);
+  return { files, folders };
+}
+filesPanel.addEventListener('dragenter', (event) => { if (!isFileDrag(event)) return; event.preventDefault(); dragDepth++; setDragActive(true); });
+filesPanel.addEventListener('dragover', (event) => { if (!isFileDrag(event)) return; event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; setDragActive(true); });
+filesPanel.addEventListener('dragleave', (event) => {
+  if (!isFileDrag(event)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) setDragActive(false);
+});
+filesPanel.addEventListener('drop', (event) => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault(); event.stopPropagation();
+  const { files, folders } = collectDroppedFiles(event.dataTransfer);
+  resetDrag();
+  if (folders) toast(folders > 1 ? `已忽略 ${folders} 个文件夹，请拖入文件` : '暂不支持拖入文件夹，请直接拖入文件');
+  if (files.length) handleFiles(files);
+  else if (!folders) toast('未识别到可装载的文件');
+});
+window.addEventListener('dragend', resetDrag);
+window.addEventListener('blur', resetDrag);
+document.addEventListener('dragleave', (event) => { if (isFileDrag(event) && (event.clientX <= 0 || event.clientY <= 0)) resetDrag(); }); // 拖出窗口
+document.addEventListener('visibilitychange', () => { if (document.hidden) resetDrag(); });
+// 兜底：拖拽文件导致浏览器直接打开文件会丢掉未保存的剪切板内容
+document.addEventListener('dragover', (event) => { if (isFileDrag(event)) event.preventDefault(); });
+document.addEventListener('drop', (event) => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault(); resetDrag();
+  if ($('#app-view').classList.contains('hidden')) return;
+  if (!$('#files-panel').classList.contains('active')) toast('请先进入「文件暂存」页，再把文件拖入其中');
 });
 const uploadKey = (file) => `e5dtreepan-upload-${file.name}-${file.size}-${file.lastModified}`;
 function createUploadItem(file) {
@@ -217,7 +291,10 @@ async function runUpload(item, init, key) {
   localStorage.removeItem(key); item.finish(); toast(`已装载：${item.file.name}`);
 }
 async function uploadFile(file) {
+  const signature = fileSignature(file);
+  if (inFlightUploads.has(signature)) { toast(`「${file.name}」正在装载中，已跳过重复任务`); return; }
   const item = createUploadItem(file); const key = uploadKey(file); item.storageKey = key; const saved = localStorage.getItem(key);
+  inFlightUploads.set(signature, item);
   try {
     const init = await request('/files/upload/init', jsonOptions('POST', { name: file.name, size: file.size, chunk_size: 4 * 1024 * 1024, upload_id: saved || undefined }));
     if (item.cancelled) return;
@@ -226,7 +303,7 @@ async function uploadFile(file) {
   } catch (error) {
     if (item.cancelled) { const cancelled = new Error('已取消'); cancelled.cancelled = true; throw cancelled; }
     item.fail(error.message || '装载失败'); throw error;
-  }
+  } finally { inFlightUploads.delete(signature); }
 }
 async function resumePendingUploads() {
   const prefix = 'e5dtreepan-upload-';
