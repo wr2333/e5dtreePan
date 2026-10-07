@@ -56,36 +56,32 @@
       <section id="clipboard-panel" class="tab-panel active" data-panel="clipboard">
         <div class="panel-grid clipboard-grid">
           <article class="control-panel panel-surface">
-            <div class="panel-title"><span><span class="icon title-icon" data-icon="scroll"></span>当前记录</span><span class="brass-tag">MEMO / 01</span></div>
-            <div class="clipboard-toolbar">
+            <div class="panel-title">
+              <span class="panel-heading"><span class="icon title-icon" data-icon="scroll"></span>当前记录(<span id="char-count">0/1,000,000</span>)</span>
               <span id="clipboard-status" class="action-status" role="status" aria-live="polite"></span>
-              <button id="save-clipboard" class="button button-primary" title="保存（Ctrl+S）" aria-keyshortcuts="Control+S Meta+S"><span class="icon" data-icon="save"></span><span>保存</span></button>
-              <button id="copy-clipboard" class="button button-secondary"><span class="icon" data-icon="copy"></span><span>复制全部</span></button>
-              <button id="clear-clipboard" class="button button-quiet" title="清空内容"><span class="icon" data-icon="trash"></span><span>清空</span></button>
+              <div class="clipboard-toolbar">
+                <button id="save-clipboard" class="button button-primary" title="保存（Ctrl+S）" aria-label="保存" aria-keyshortcuts="Control+S Meta+S"><span class="icon" data-icon="save"></span><span class="button-label">保存</span></button>
+                <button id="copy-clipboard" class="button button-secondary" title="复制全部" aria-label="复制全部"><span class="icon" data-icon="copy"></span><span class="button-label">复制全部</span></button>
+                <button id="clear-clipboard" class="button button-quiet" title="清空内容" aria-label="清空"><span class="icon" data-icon="trash"></span><span class="button-label">清空</span></button>
+              </div>
             </div>
             <textarea id="clipboard-text" spellcheck="false" placeholder="在这里记录需要随身携带的文字……"></textarea>
-            <div id="clipboard-resize" class="clipboard-resize" role="separator" aria-orientation="horizontal" aria-label="拖拽调整云剪切板高度" aria-valuemin="140" tabindex="0" title="拖拽调整高度（上下方向键微调，双击恢复默认）"><span class="clipboard-grip" aria-hidden="true"></span></div>
-            <div class="panel-foot"><span><span class="icon tiny-icon" data-icon="lock"></span>仅限本人访问 · 拖拽底边可拉伸高度</span><span id="char-count">0 / 1,000,000</span></div>
+            <div id="clipboard-resize" class="clipboard-resize" role="separator" aria-orientation="horizontal" aria-label="拖拽调整云剪切板高度" aria-valuemin="550" tabindex="0" title="拖拽调整高度（上下方向键微调，双击恢复默认）"><span class="clipboard-grip" aria-hidden="true"></span></div>
           </article>
         </div>
       </section>
 
       <section id="files-panel" class="tab-panel" data-panel="files">
-        <div class="file-table-wrap panel-surface"><div class="table-head archive-head"><div class="archive-heading"><p class="eyebrow">STORAGE CHAMBER / B-02</p><h2>资料档案 <em id="file-total">8 件</em></h2><p class="muted">所有资料均以原始格式保存，不在工坊内预览或修改。</p></div><div class="archive-tools"><div class="storage-meter"><div class="storage-top"><span>可用空间</span><strong id="storage-free">38.4 GB</strong></div><div class="meter"><span style="width: 34%"></span></div><small>已使用 19.6 GB / 58.0 GB</small></div><div class="upload-actions"><label class="button button-primary upload-button"><span class="icon" data-icon="upload"></span>装载文件<input id="file-input" type="file" hidden multiple></label><small class="upload-hint">或将文件拖入本页</small></div></div><span class="table-note"><span class="status-light"></span>磁盘监控中</span></div><div class="file-table" role="table" aria-label="文件列表"><div class="file-row file-header" role="row"><span>档案名称</span><span>大小</span><span>入库时间</span><span>状态</span><span>操作</span></div><div id="file-list"></div></div><div class="pagination"><button id="previous-page" class="icon-button" title="上一页" aria-label="上一页"><span class="icon" data-icon="chevron-left"></span></button><span id="page-label">第 1 / 1 页</span><button id="next-page" class="icon-button" title="下一页" aria-label="下一页"><span class="icon" data-icon="chevron-right"></span></button></div></div>
+        <div class="file-table-wrap panel-surface"><div class="table-head archive-head"><div class="archive-heading"><h2>资料档案 <em id="file-total">0 件</em></h2></div><div class="archive-tools"><div class="storage-meter"><div class="storage-top"><span>可用空间</span><strong id="storage-free">—</strong></div><div class="meter"><span id="storage-bar" style="width: 0%"></span></div></div><div class="upload-actions"><label class="button button-primary upload-button"><span class="icon" data-icon="upload"></span>装载文件<input id="file-input" type="file" hidden multiple></label></div></div></div><div class="file-table" role="table" aria-label="文件列表"><div class="file-row file-header" role="row"><span>档案名称</span><span>大小</span><span>入库时间</span><span>操作</span></div><div id="file-list"></div></div><div class="pagination"><button id="previous-page" class="icon-button" title="上一页" aria-label="上一页"><span class="icon" data-icon="chevron-left"></span></button><span id="page-label">第 1 / 1 页</span><button id="next-page" class="icon-button" title="下一页" aria-label="下一页"><span class="icon" data-icon="chevron-right"></span></button></div></div>
         <div id="files-dropzone" class="files-dropzone" aria-hidden="true"><div class="dropzone-plate"><span class="icon dropzone-icon" data-icon="upload"></span><strong>松手即装载</strong><span>文件将直接归档到资料档案</span></div></div>
       </section>
 
       <section id="user-panel" class="tab-panel" data-panel="user">
-        <div class="settings-grid"><article class="panel-surface settings-panel"><div class="panel-title"><span><span class="icon title-icon" data-icon="user"></span>身份铭牌</span><span class="brass-tag">SOLE OWNER</span></div><div class="identity-badge"><div class="avatar">A</div><div><strong id="identity-name">admin</strong><span>私人工坊管理员</span></div></div><form id="username-form" class="form-stack"><label>新的工坊名称<input id="new-username" maxlength="32" value="admin" required></label><button class="button button-primary" type="submit"><span class="icon" data-icon="save"></span>更新名称</button></form></article><article class="panel-surface settings-panel"><div class="panel-title"><span><span class="icon title-icon" data-icon="key"></span>访问密钥</span><span class="brass-tag">ENCRYPTED</span></div><form id="password-form" class="form-stack"><label>当前密钥<input id="old-password" type="password" autocomplete="current-password" required></label><label>新密钥<input id="new-password" type="password" minlength="6" autocomplete="new-password" required></label><label>确认新密钥<input id="confirm-password" type="password" minlength="6" autocomplete="new-password" required></label><p id="password-error" class="form-error" role="alert"></p><button class="button button-primary" type="submit"><span class="icon" data-icon="shield"></span>更换密钥</button></form></article></div>
+        <div class="settings-grid"><article class="panel-surface settings-panel"><div class="panel-title"><span><span class="icon title-icon" data-icon="user"></span>账号设置</span><span class="brass-tag">SOLE OWNER</span></div><div class="identity-badge"><div class="avatar">A</div><div><strong id="identity-name">admin</strong></div></div><form id="account-form" class="form-stack"><label>新用户名<input id="new-username" maxlength="32" value="admin" autocomplete="username" required></label><label>新密码<input id="new-password" type="password" minlength="6" autocomplete="new-password" placeholder="留空则保持当前密钥"></label><label>确认密码<input id="confirm-password" type="password" minlength="6" autocomplete="new-password" placeholder="再次输入新密码"></label><p id="account-error" class="form-error" role="alert"></p><button class="button button-primary" type="submit"><span class="icon" data-icon="save"></span>保存修改</button></form></article></div>
       </section>
     </main>
-    <footer class="statusbar"><span><span class="icon tiny-icon" data-icon="activity"></span>e5dtreePan ENGINE / READY</span><span>本地资料库 · 最后同步 <span id="last-sync">刚刚</span></span></footer>
   </div>
 
-  <dialog id="file-details" class="file-details-dialog">
-    <div class="dialog-title"><span>档案详情</span><button id="close-details" class="icon-button" title="关闭" aria-label="关闭">×</button></div>
-    <dl><dt>档案名称</dt><dd id="detail-name"></dd><dt>文件大小</dt><dd id="detail-size"></dd><dt>入库时间</dt><dd id="detail-time"></dd><dt>当前状态</dt><dd id="detail-state">已归档</dd></dl>
-  </dialog>
   <div id="upload-manager" class="upload-manager" aria-live="polite"></div>
   <div id="toast" class="toast" role="status"></div>
   <script src="app.js"></script>

@@ -9,7 +9,12 @@ const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const formatSize = (bytes) => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : bytes < 1073741824 ? `${(bytes / 1048576).toFixed(1)} MB` : `${(bytes / 1073741824).toFixed(2)} GB`;
 const toast = (message) => { const el = $('#toast'); el.textContent = message; el.classList.add('show'); clearTimeout(window.toastTimer); window.toastTimer = setTimeout(() => el.classList.remove('show'), 2600); };
-const setStatus = (message) => { const el = $('#clipboard-status'); el.textContent = message; clearTimeout(window.clipboardStatusTimer); window.clipboardStatusTimer = setTimeout(() => { el.textContent = ''; }, 2500); };
+const setStatus = (message) => {
+  const el = $('#clipboard-status'); el.textContent = message;
+  clearTimeout(window.clipboardStatusTimer);
+  window.clipboardStatusTimer = setTimeout(() => { el.textContent = ''; }, 2500);
+  if (window.matchMedia && window.matchMedia('(max-width: 560px)').matches) toast(message); // 窄屏顶行放不下状态文字，改用浮层提示
+};
 const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[char]));
 
 async function request(path, options = {}) {
@@ -28,22 +33,25 @@ function showApp() {
   const hash = location.hash.slice(1);
   if (['clipboard', 'files', 'user'].includes(hash)) activateTab(hash);
 }
-function updateCharCount() { $('#char-count').textContent = `${$('#clipboard-text').value.length.toLocaleString()} / 1,000,000`; }
+function updateCharCount() { $('#char-count').textContent = `${$('#clipboard-text').value.length.toLocaleString()}/1,000,000`; }
 function activateTab(tab) { $$('.nav-tab').forEach((button) => button.classList.toggle('active', button.dataset.tab === tab)); $$('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.dataset.panel === tab)); location.hash = tab; resetDrag(); if (tab === 'files' && state.backend) loadFiles(); }
 
-function updateQuota(bytes) {
-  if (typeof bytes !== 'number' || bytes < 0) return;
-  $('#storage-free').textContent = formatSize(bytes);
-  $('#storage-free').closest('.storage-meter').querySelector('small').textContent = '服务器磁盘可用空间';
+function updateQuota(freeBytes, totalBytes) {
+  if (typeof freeBytes !== 'number' || freeBytes < 0) return;
+  $('#storage-free').textContent = formatSize(freeBytes);
+  if (typeof totalBytes === 'number' && totalBytes > 0) {
+    const used = Math.min(100, Math.max(0, Math.round((totalBytes - freeBytes) / totalBytes * 100)));
+    $('#storage-bar').style.width = `${used}%`;
+  }
 }
 function renderFiles() {
   const list = $('#file-list');
-  list.innerHTML = state.files.length ? state.files.map((file) => `<div class="file-row" role="row"><span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><span class="file-size">${formatSize(file.size)}</span><span class="file-time">${escapeHtml(file.time || '')}</span><span class="file-state">${escapeHtml(file.status || '已归档')}</span><span class="file-actions"><button data-info="${file.id}" aria-label="查看详情">i</button><button data-download="${file.id}">下载</button><button data-delete="${file.id}">删除</button></span></div>`).join('') : '<div class="file-row"><span class="file-name">暂无资料档案</span></div>';
+  list.innerHTML = state.files.length ? state.files.map((file) => `<div class="file-row" role="row"><span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><span class="file-size">${formatSize(file.size)}</span><span class="file-time">${escapeHtml(file.time || '')}</span><span class="file-actions"><button data-download="${file.id}">下载</button><button data-delete="${file.id}">删除</button></span></div>`).join('') : '<div class="file-row"><span class="file-name">暂无资料档案</span></div>';
   $('#file-total').textContent = `${state.total} 件`; $('#page-label').textContent = `第 ${state.page} / ${state.totalPages} 页`;
   $('#previous-page').disabled = state.page <= 1; $('#next-page').disabled = state.page >= state.totalPages;
 }
 async function loadFiles() {
-  try { const data = await request(`/files?page=${state.page}`); state.files = data.items || []; state.total = data.total || 0; state.totalPages = data.total_pages || 1; updateQuota(data.free_bytes); renderFiles(); }
+  try { const data = await request(`/files?page=${state.page}`); state.files = data.items || []; state.total = data.total || 0; state.totalPages = data.total_pages || 1; updateQuota(data.free_bytes, data.total_bytes); renderFiles(); }
   catch (error) { toast(error.message); }
 }
 async function loadBackendData() {
@@ -65,14 +73,13 @@ $$('.nav-tab').forEach((button) => button.addEventListener('click', () => activa
 $('#clipboard-text').addEventListener('input', updateCharCount);
 // 云剪切板高度：底部手柄自定义拉伸（鼠标/触摸），并记住上次高度
 const CLIPBOARD_HEIGHT_KEY = 'e5dtreepan-clipboard-height';
-const CLIPBOARD_MIN_HEIGHT = 140;
+const CLIPBOARD_MIN_HEIGHT = 550;
 const clipboardBox = $('#clipboard-text');
 const clipboardGrip = $('#clipboard-resize');
-const clipboardMaxHeight = () => Math.max(CLIPBOARD_MIN_HEIGHT, Math.round(window.innerHeight * 0.85));
 const clipboardHeight = () => Math.round(clipboardBox.getBoundingClientRect().height);
 function storeClipboardHeight(height) { try { localStorage.setItem(CLIPBOARD_HEIGHT_KEY, String(height)); } catch (_) {} }
 function applyClipboardHeight(height, persist = true) {
-  const next = Math.min(clipboardMaxHeight(), Math.max(CLIPBOARD_MIN_HEIGHT, Math.round(height)));
+  const next = Math.max(CLIPBOARD_MIN_HEIGHT, Math.round(height)); // 最小 550px，最大不设上限
   clipboardBox.style.height = `${next}px`;
   clipboardGrip.setAttribute('aria-valuenow', String(next));
   if (persist) storeClipboardHeight(next);
@@ -144,14 +151,11 @@ $('#clear-clipboard').addEventListener('click', async () => { if (!confirm('确�
 $('#previous-page').addEventListener('click', () => { if (state.page > 1) { state.page--; state.backend ? loadFiles() : renderFiles(); } });
 $('#next-page').addEventListener('click', () => { if (state.page < state.totalPages) { state.page++; state.backend ? loadFiles() : renderFiles(); } });
 $('#file-list').addEventListener('click', async (event) => {
-  const info = event.target.closest('[data-info]'); const download = event.target.closest('[data-download]'); const remove = event.target.closest('[data-delete]');
+  const download = event.target.closest('[data-download]'); const remove = event.target.closest('[data-delete]');
   const find = (id) => state.files.find((file) => String(file.id) === String(id));
-  if (info) { const file = find(info.dataset.info); if (!file) return; $('#detail-name').textContent = file.name; $('#detail-size').textContent = formatSize(file.size); $('#detail-time').textContent = file.time || '未知'; $('#detail-state').textContent = file.status || '已归档'; $('#file-details').showModal(); }
   if (download) { const file = find(download.dataset.download); if (!file) return; if (state.backend) window.location.href = `${API}/files/${encodeURIComponent(file.id)}/download`; else toast(`正在准备下载：${file.name}`); }
   if (remove) { const file = find(remove.dataset.delete); if (!file || !confirm(`确定完全删除“${file.name}”吗？`)) return; try { if (state.backend) await request(`/files/${encodeURIComponent(file.id)}`, { method: 'DELETE' }); else { state.files = state.files.filter((item) => item !== file); persistDemoFiles(); } state.total = state.backend ? state.total - 1 : state.files.length; state.totalPages = Math.max(1, Math.ceil(state.total / state.pageSize)); if (state.page > state.totalPages) state.page = state.totalPages; state.backend ? await loadFiles() : renderFiles(); toast('档案已从工坊完全删除'); } catch (error) { toast(error.message); } }
 });
-$('#close-details').addEventListener('click', () => $('#file-details').close());
-$('#file-details').addEventListener('click', (event) => { if (event.target === $('#file-details')) $('#file-details').close(); });
 $('#file-input').addEventListener('change', (event) => { const files = [...event.target.files]; event.target.value = ''; handleFiles(files).catch((error) => toast(error.message || '装载失败')); });
 
 /* ---------- 文件暂存：拖拽装载 ---------- */
@@ -349,7 +353,24 @@ async function resumePendingUploads() {
     } catch (error) { item.fail(error.message || '恢复上传失败'); }
   }
 }
-$('#username-form').addEventListener('submit', async (event) => { event.preventDefault(); const name = $('#new-username').value.trim(); if (name.length < 3) return toast('工坊名称至少需要 3 个字符'); try { if (state.backend) { const data = await request('/user', jsonOptions('PUT', { username: name })); state.user = data.username; } else { state.user = name; localStorage.setItem('e5dtreepan-user', name); } $('#current-user').textContent = state.user; $('#identity-name').textContent = state.user; toast('工坊名称已更新'); } catch (error) { toast(error.message); } });
-$('#password-form').addEventListener('submit', async (event) => { event.preventDefault(); const oldPassword = $('#old-password').value; const next = $('#new-password').value; if (!state.backend && oldPassword !== state.password) return $('#password-error').textContent = '当前访问密钥不正确。'; if (next.length < 6) return $('#password-error').textContent = '新访问密钥至少需要 6 个字符。'; if (next !== $('#confirm-password').value) return $('#password-error').textContent = '两次输入的新密钥不一致。'; try { if (state.backend) await request('/user/password', jsonOptions('PUT', { old_password: oldPassword, new_password: next })); else state.password = next; $('#password-error').textContent = ''; event.target.reset(); if (state.backend) showLogin(); toast('访问密钥已更换，请重新登录'); } catch (error) { $('#password-error').textContent = error.message; } });
+$('#account-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const error = $('#account-error'); const name = $('#new-username').value.trim(); const next = $('#new-password').value;
+  if (name.length < 3) return error.textContent = '用户名至少需要 3 个字符。';
+  if (next && next.length < 6) return error.textContent = '新密码至少需要 6 个字符。';
+  if (next !== $('#confirm-password').value) return error.textContent = '两次输入的新密码不一致。';
+  try {
+    if (state.backend) {
+      const data = await request('/user', jsonOptions('PUT', { username: name, new_password: next }));
+      state.user = data.username || name;
+      if (data.password_changed) { error.textContent = ''; $('#new-password').value = ''; $('#confirm-password').value = ''; toast('账号已更新，请用新密码重新登录'); showLogin(); return; }
+    } else {
+      state.user = name; if (next) state.password = next; localStorage.setItem('e5dtreepan-user', name);
+    }
+    $('#current-user').textContent = state.user; $('#identity-name').textContent = state.user;
+    error.textContent = ''; $('#new-password').value = ''; $('#confirm-password').value = '';
+    toast('账号信息已更新');
+  } catch (err) { error.textContent = err.message; }
+});
 
 (async () => { try { const me = await request('/me'); state.backend = true; state.user = me.username; const clipboard = await request('/clipboard'); state.clipboard = clipboard.content || ''; showApp(); await loadFiles(); resumePendingUploads(); } catch (error) { if (error.status === 401) { state.backend = true; showLogin(); } else showDemo(); } })();

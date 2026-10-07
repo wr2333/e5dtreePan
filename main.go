@@ -53,7 +53,6 @@ type fileInfo struct {
 	Time      string `json:"time"`
 	CreatedAt int64  `json:"created_at"`
 	MimeType  string `json:"mime_type"`
-	Status    string `json:"status"`
 }
 
 func main() {
@@ -378,17 +377,18 @@ func (s *server) listFiles(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.Time = time.Unix(f.CreatedAt, 0).Format("2006-01-02 15:04")
-		f.Status = "已归档"
 		items = append(items, f)
 	}
 	free := diskFree(s.data)
+	diskTotalBytes := diskTotal(s.data)
 	pages := (total + pageSize - 1) / pageSize
 	if pages < 1 {
 		pages = 1
 	}
-	writeJSON(w, 200, map[string]any{"total": total, "page": page, "page_size": pageSize, "total_pages": pages, "items": items, "free_bytes": free})
+	writeJSON(w, 200, map[string]any{"total": total, "page": page, "page_size": pageSize, "total_pages": pages, "items": items, "free_bytes": free, "total_bytes": diskTotalBytes})
 }
 func diskFree(path string) int64 { return diskFreeImpl(path) }
+func diskTotal(path string) int64 { return diskTotalImpl(path) }
 
 func (s *server) uploadInit(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -688,7 +688,8 @@ func (s *server) user(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Username string `json:"username"`
+		Username    string `json:"username"`
+		NewPassword string `json:"new_password"`
 	}
 	if decode(r, &in) != nil {
 		writeError(w, 400, "请求数据无效")
@@ -700,11 +701,35 @@ func (s *server) user(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "用户名长度须为 3 到 32 个字符")
 		return
 	}
-	if _, err := s.db.Exec("UPDATE users SET username=?,updated_at=? WHERE id=?", name, time.Now().Unix(), r.Context().Value(userKey)); err != nil {
+	now := time.Now().Unix()
+	// new_password 为空时只改用户名；带新密码则同时换密并在返回后强制重新登录
+	if in.NewPassword == "" {
+		if _, err := s.db.Exec("UPDATE users SET username=?,updated_at=? WHERE id=?", name, now, r.Context().Value(userKey)); err != nil {
+			writeError(w, 409, "用户名已存在或更新失败")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"username": name, "password_changed": false})
+		return
+	}
+	if len([]rune(in.NewPassword)) < 6 {
+		writeError(w, 400, "新密码至少需要 6 个字符")
+		return
+	}
+	next, err := bcrypt.GenerateFromPassword([]byte(in.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		writeError(w, 500, "生成密码失败")
+		return
+	}
+	if _, err = s.db.Exec("UPDATE users SET username=?,password_hash=?,updated_at=? WHERE id=?", name, string(next), now, r.Context().Value(userKey)); err != nil {
 		writeError(w, 409, "用户名已存在或更新失败")
 		return
 	}
-	writeJSON(w, 200, map[string]string{"username": name})
+	if _, err = s.db.Exec("DELETE FROM sessions WHERE user_id=?", r.Context().Value(userKey)); err != nil {
+		writeError(w, 500, "更新会话失败")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: "e5dtreepan_session", Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
+	writeJSON(w, 200, map[string]any{"username": name, "password_changed": true})
 }
 func (s *server) password(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
