@@ -7,7 +7,7 @@ Type=simple
 User=e5dtreepan
 WorkingDirectory=/opt/e5dtreePan
 ExecStart=/opt/e5dtreePan/e5dtreePan
-Environment=E5DTREEPAN_ADDR=127.0.0.1:4298
+Environment=E5DTREEPAN_ADDR=127.0.0.1:4001
 Environment=E5DTREEPAN_DATA_DIR=/opt/e5dtreePan/data
 Restart=on-failure
 RestartSec=3

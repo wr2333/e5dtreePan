@@ -20,12 +20,12 @@
 前端是无构建依赖的静态页面。Windows 开发机上从项目根目录执行：
 
 ```powershell
-python -m http.server 4298 --directory E:/vibe/e5dtreePan
+python -m http.server 4001 --directory E:/vibe/e5dtreePan
 ```
 
-然后访问：`http://127.0.0.1:4298/`。根目录的 `index.html` 会自动跳转到前端页面 `web/index.html`。
+然后访问：`http://127.0.0.1:4001/`。根目录的 `index.html` 会自动跳转到前端页面 `web/index.html`。
 
-> 也可以直接将静态根目录指定为 `web` 文件夹：`python -m http.server 4298 --directory E:/vibe/e5dtreePan/web`。
+> 也可以直接将静态根目录指定为 `web` 文件夹：`python -m http.server 4001 --directory E:/vibe/e5dtreePan/web`。
 
 **资源预算（硬性目标）**
 
@@ -77,9 +77,9 @@ python -m http.server 4298 --directory E:/vibe/e5dtreePan
 ## 4. 系统架构
 
 ```
-┌─────────────┐      HTTPS        ┌──────────┐   HTTP(127.0.0.1:4298)   ┌─────────────────┐
+┌─────────────┐      HTTPS        ┌──────────┐   HTTP(127.0.0.1:4001)   ┌─────────────────┐
 │  浏览器      │ ─────────────────▶│  nginx   │ ────────────────────────▶│  本程序 (Go)     │
-│ 手机 / 电脑  │ ◀─────────────────│  (TLS)   │ ◀────────────────────────│  :4298          │
+│ 手机 / 电脑  │ ◀─────────────────│  (TLS)   │ ◀────────────────────────│  :4001          │
 └─────────────┘                   └──────────┘                          └────────┬────────┘
                                                                                  │
                                                               ┌──────────────────┼──────────────────┐
@@ -377,7 +377,7 @@ e5dtreePan/
 └── README.md
 ```
 
-> 前端静态资源使用 Go `embed` 内嵌进二进制，部署只需一个文件 + 数据目录。后端默认监听 `127.0.0.1:4298`，通过环境变量 `E5DTREEPAN_ADDR` 和 `E5DTREEPAN_DATA_DIR` 可调整监听地址与数据目录。正式运行 Go 服务时不再启动 Python 静态服务器。
+> 前端静态资源使用 Go `embed` 内嵌进二进制，部署只需一个文件 + 数据目录。后端默认监听 `127.0.0.1:4001`，可通过命令行参数 `-addr` 或环境变量 `E5DTREEPAN_ADDR` 调整监听地址（优先级 `-addr` > `E5DTREEPAN_ADDR` > 默认值），数据目录通过 `E5DTREEPAN_DATA_DIR` 调整。正式运行 Go 服务时不再启动 Python 静态服务器。
 
 后端接口已实现并由同一个 Go 进程提供：认证会话、剪贴板、文件分页与磁盘空间、4 MB 分片断点上传、Range 下载、物理删除和单用户管理。开发机需要安装 Go 1.22 或更高版本后再执行构建命令。
 
@@ -394,7 +394,25 @@ go mod tidy
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o e5dtreePan .
 ```
 
-### 10.2 systemd 单元（deploy/e5dtreePan.service）
+### 10.2 前台启动（调试 / 快速验证）
+
+编译产物可直接在前台运行，不指定端口时监听默认的 `127.0.0.1:4001`：
+
+```bash
+./e5dtreePan                          # 默认 127.0.0.1:4001
+./e5dtreePan -addr 127.0.0.1:4100     # 自定义端口，需同步修改 nginx 的 proxy_pass
+```
+
+监听地址的优先级为：命令行参数 `-addr` > 环境变量 `E5DTREEPAN_ADDR` > 默认值 `127.0.0.1:4001`。
+
+```bash
+E5DTREEPAN_ADDR=127.0.0.1:4100 ./e5dtreePan            # 走环境变量
+E5DTREEPAN_ADDR=127.0.0.1:4100 ./e5dtreePan -addr 127.0.0.1:4200  # 最终监听 4200
+```
+
+> 无论用哪种方式，程序都只应监听回环地址 `127.0.0.1`，对外仍由 nginx 终结 TLS 后反代。
+
+### 10.3 systemd 单元（deploy/e5dtreePan.service）
 
 ```ini
 [Unit]
@@ -406,6 +424,8 @@ Type=simple
 User=e5dtreepan
 WorkingDirectory=/opt/e5dtreePan
 ExecStart=/opt/e5dtreePan/e5dtreePan
+Environment=E5DTREEPAN_ADDR=127.0.0.1:4001
+Environment=E5DTREEPAN_DATA_DIR=/opt/e5dtreePan/data
 Restart=on-failure
 RestartSec=3
 # 资源限制
@@ -419,7 +439,9 @@ ReadWritePaths=/opt/e5dtreePan/data
 WantedBy=multi-user.target
 ```
 
-### 10.3 nginx 反代（deploy/nginx.conf.example）
+> 自定义端口时，修改单元里的 `E5DTREEPAN_ADDR`，或改成 `ExecStart=/opt/e5dtreePan/e5dtreePan -addr 127.0.0.1:4100`（命令行参数优先于环境变量），随后同步更新 nginx 的 `proxy_pass`，再执行 `sudo systemctl daemon-reload && sudo systemctl restart e5dtreePan`。
+
+### 10.4 nginx 反代（deploy/nginx.conf.example）
 
 ```nginx
 server {
@@ -436,7 +458,7 @@ server {
     proxy_send_timeout   300s;
 
     location / {
-        proxy_pass http://127.0.0.1:4298;
+        proxy_pass http://127.0.0.1:4001;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -447,7 +469,7 @@ server {
 
 > 注意：`proxy_request_buffering off` 让分片请求流式透传，避免 nginx 先把整个请求体缓冲到磁盘/内存；下载同理流式返回。
 
-### 10.4 初始化
+### 10.5 初始化
 
 ```bash
 sudo useradd -r -s /usr/sbin/nologin e5dtreepan
@@ -516,7 +538,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now e5dtreePan
 
 | 键 | 默认值 | 说明 |
 |----|--------|------|
-| `listen_addr` | `127.0.0.1:4298` | 监听地址 |
+| `-addr` / `E5DTREEPAN_ADDR` | `127.0.0.1:4001` | 监听地址，命令行参数优先于环境变量 |
 | `data_dir` | `./data` | 数据目录（db/files/tmp） |
 | `max_upload_size` | `2147483648` | 单文件大小上限（2 GB） |
 | `chunk_size` | `4194304` | 分片大小（4 MB） |
@@ -524,4 +546,4 @@ sudo systemctl daemon-reload && sudo systemctl enable --now e5dtreePan
 | `page_size` | `20` | 文件列表每页条数 |
 | `clipboard_max` | `1048576` | 剪贴板内容上限（1 MB） |
 
-当前实现通过环境变量读取运行配置：`E5DTREEPAN_ADDR`、`E5DTREEPAN_DATA_DIR`。上传上限、分片大小、会话时长和分页大小使用代码内的默认值，默认值即符合上述需求。
+当前实现通过命令行参数 `-addr` 与环境变量 `E5DTREEPAN_ADDR`、`E5DTREEPAN_DATA_DIR` 读取运行配置，监听地址优先级为 `-addr` > `E5DTREEPAN_ADDR` > 默认 `127.0.0.1:4001`，部署约定只监听回环地址。上传上限、分片大小、会话时长和分页大小使用代码内的默认值，默认值即符合上述需求。

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -28,7 +29,7 @@ import (
 var webFiles embed.FS
 
 const (
-	defaultAddr = "127.0.0.1:4298"
+	defaultAddr = "127.0.0.1:4001"
 	maxUpload   = int64(2 << 30)
 	chunkSize   = int64(4 << 20)
 	pageSize    = 20
@@ -56,8 +57,10 @@ type fileInfo struct {
 }
 
 func main() {
+	addrFlag := flag.String("addr", "", "监听地址，覆盖 E5DTREEPAN_ADDR（默认 "+defaultAddr+"）")
+	flag.Parse()
 	data := getenv("E5DTREEPAN_DATA_DIR", "./data")
-	addr := getenv("E5DTREEPAN_ADDR", defaultAddr)
+	addr := resolveAddr(*addrFlag)
 	if err := os.MkdirAll(filepath.Join(data, "files"), 0700); err != nil {
 		log.Fatal(err)
 	}
@@ -79,6 +82,14 @@ func main() {
 	log.Printf("e5dtreePan listening on %s", addr)
 	server := &http.Server{Addr: addr, Handler: logging(mux), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	log.Fatal(server.ListenAndServe())
+}
+
+// resolveAddr 按 -addr > E5DTREEPAN_ADDR > 默认值 的顺序确定监听地址。
+func resolveAddr(flagAddr string) string {
+	if v := strings.TrimSpace(flagAddr); v != "" {
+		return v
+	}
+	return getenv("E5DTREEPAN_ADDR", defaultAddr)
 }
 
 func getenv(k, fallback string) string {
