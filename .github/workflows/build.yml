@@ -1,12 +1,16 @@
 name: Build e5dtreePan
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release 标签名（留空则默认覆盖更新 latest）"
+        required: false
+        default: "latest"
+        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-linux-amd64:
@@ -55,14 +59,32 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 上传构建产物
-        uses: actions/upload-artifact@v4
-        with:
-          name: e5dtreePan-linux-amd64
-          path: |
-            dist/e5dtreePan
-            dist/e5dtreePan.sha256
-            e5dtreePan-linux-amd64.tar.gz
-            e5dtreePan-linux-amd64.tar.gz.sha256
-          if-no-files-found: error
-          retention-days: 30
+      - name: 发布构建产物到 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="$(printf '%s' "$INPUT_TAG" | xargs)"
+          TAG="${TAG:-latest}"
+          NOTES="Built from commit ${GITHUB_SHA::7} (${GITHUB_REF_NAME})"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            git tag -f "$TAG" "$GITHUB_SHA"
+            git push --force origin "refs/tags/$TAG"
+            gh release edit "$TAG" --title "$TAG" --notes "$NOTES"
+            gh release upload "$TAG" \
+              dist/e5dtreePan \
+              dist/e5dtreePan.sha256 \
+              e5dtreePan-linux-amd64.tar.gz \
+              e5dtreePan-linux-amd64.tar.gz.sha256 \
+              --clobber
+          else
+            gh release create "$TAG" \
+              dist/e5dtreePan \
+              dist/e5dtreePan.sha256 \
+              e5dtreePan-linux-amd64.tar.gz \
+              e5dtreePan-linux-amd64.tar.gz.sha256 \
+              --target "$GITHUB_SHA" \
+              --title "$TAG" \
+              --notes "$NOTES"
+          fi
