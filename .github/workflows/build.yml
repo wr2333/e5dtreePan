@@ -13,8 +13,8 @@ permissions:
   contents: write
 
 jobs:
-  build-linux-amd64:
-    name: Build Linux amd64 binary
+  build-linux:
+    name: Build Linux amd64 and arm64
     runs-on: ubuntu-latest
 
     steps:
@@ -33,29 +33,36 @@ jobs:
           go test ./...
           go vet ./...
 
-      - name: 编译 Linux amd64 二进制
-        env:
-          CGO_ENABLED: "0"
-          GOOS: linux
-          GOARCH: amd64
+      - name: 编译并打包 Linux amd64 与 arm64
         run: |
-          mkdir -p dist
-          go build -trimpath -ldflags="-s -w" -o dist/e5dtreePan .
-          chmod +x dist/e5dtreePan
+          mkdir -p dist/amd64 dist/arm64
 
-      - name: 生成部署压缩包与校验值
-        run: |
-          cp deploy/e5dtreePan.service dist/
-          cp deploy/nginx.conf.example dist/
-          cp README.md dist/
-          tar -C dist -czf e5dtreePan-linux-amd64.tar.gz .
-          (cd dist && sha256sum e5dtreePan > e5dtreePan.sha256)
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+              go build -trimpath -ldflags="-s -w" -o "dist/$arch/e5dtreePan" .
+            chmod +x "dist/$arch/e5dtreePan"
+            cp deploy/e5dtreePan.service deploy/nginx.conf.example README.md "dist/$arch/"
+            tar -C "dist/$arch" -czf "e5dtreePan-linux-$arch.tar.gz" .
+          done
+
+          cp dist/amd64/e5dtreePan dist/e5dtreePan
+          cp dist/arm64/e5dtreePan dist/e5dtreePan-linux-arm64
+          (
+            cd dist
+            sha256sum e5dtreePan > e5dtreePan.sha256
+            sha256sum e5dtreePan-linux-arm64 > e5dtreePan-linux-arm64.sha256
+          )
           sha256sum e5dtreePan-linux-amd64.tar.gz > e5dtreePan-linux-amd64.tar.gz.sha256
-          cat dist/e5dtreePan.sha256 e5dtreePan-linux-amd64.tar.gz.sha256
+          sha256sum e5dtreePan-linux-arm64.tar.gz > e5dtreePan-linux-arm64.tar.gz.sha256
+
           {
             echo '### 构建校验值（SHA-256）'
             echo '```'
-            cat dist/e5dtreePan.sha256 e5dtreePan-linux-amd64.tar.gz.sha256
+            cat \
+              dist/e5dtreePan.sha256 \
+              dist/e5dtreePan-linux-arm64.sha256 \
+              e5dtreePan-linux-amd64.tar.gz.sha256 \
+              e5dtreePan-linux-arm64.tar.gz.sha256
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -67,23 +74,24 @@ jobs:
           TAG="$(printf '%s' "$INPUT_TAG" | xargs)"
           TAG="${TAG:-latest}"
           NOTES="Built from commit ${GITHUB_SHA::7} (${GITHUB_REF_NAME})"
+          ASSETS=(
+            dist/e5dtreePan
+            dist/e5dtreePan.sha256
+            e5dtreePan-linux-amd64.tar.gz
+            e5dtreePan-linux-amd64.tar.gz.sha256
+            dist/e5dtreePan-linux-arm64
+            dist/e5dtreePan-linux-arm64.sha256
+            e5dtreePan-linux-arm64.tar.gz
+            e5dtreePan-linux-arm64.tar.gz.sha256
+          )
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             git tag -f "$TAG" "$GITHUB_SHA"
             git push --force origin "refs/tags/$TAG"
             gh release edit "$TAG" --title "$TAG" --notes "$NOTES"
-            gh release upload "$TAG" \
-              dist/e5dtreePan \
-              dist/e5dtreePan.sha256 \
-              e5dtreePan-linux-amd64.tar.gz \
-              e5dtreePan-linux-amd64.tar.gz.sha256 \
-              --clobber
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
-            gh release create "$TAG" \
-              dist/e5dtreePan \
-              dist/e5dtreePan.sha256 \
-              e5dtreePan-linux-amd64.tar.gz \
-              e5dtreePan-linux-amd64.tar.gz.sha256 \
+            gh release create "$TAG" "${ASSETS[@]}" \
               --target "$GITHUB_SHA" \
               --title "$TAG" \
               --notes "$NOTES"
